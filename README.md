@@ -1,0 +1,38 @@
+# 옮김 MVP
+
+수도권 원룸·가정·보관·소형 사무실 이사를 위한 정적 랜딩과 조건 우선 견적 데모입니다.
+
+## 확인과 빌드
+
+별도 의존성 설치 없이 Node.js 24 이상에서 실행합니다.
+
+```bash
+npm test
+npm run build
+```
+
+배포 가능한 파일은 `dist/`에 생성됩니다. 소스맵과 개발용 `MovingEstimate` 검사 API는 배포 산출물에 포함하지 않습니다.
+
+## 로컬 정적 서버
+
+```bash
+python3 -m http.server 4173 --directory dist
+```
+
+브라우저에서 `http://127.0.0.1:4173`을 엽니다.
+
+## 운영 배포
+
+```bash
+docker compose up -d --build
+```
+
+컨테이너는 외부 `traefik_default` 네트워크를 사용하며, `https://ongim.devfor.link`의 TLS 라우터로 공개됩니다.
+
+## 릴리스 점검
+
+- 360px, 390px, 430px에서 제목·마스코트·44px 이상 터치 영역 확인
+- 키보드로 견적 폼의 이전·다음·오류 메시지 확인
+- 필수 조건 누락 시 현재 단계에서 이동하지 않는지 확인
+- canonical, OG title/description/image 및 공유 미리보기 확인
+- 실제 가격·보장 금액·응답 시간 등 검증되지 않은 운영 주장을 추가하지 않기

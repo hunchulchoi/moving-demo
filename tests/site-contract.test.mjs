@@ -27,6 +27,15 @@ test("container build includes build-script inputs", async () => {
   assert.match(dockerfile, /COPY \.gitignore \.\//);
 });
 
+test("release instructions explain verification, build, and local static serving", async () => {
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+
+  assert.match(readme, /npm test/);
+  assert.match(readme, /npm run build/);
+  assert.match(readme, /dist/);
+  assert.match(readme, /http\.server|static server/i);
+});
+
 test("landing uses the navy and coral brand assets", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
