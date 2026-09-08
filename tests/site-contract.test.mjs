@@ -23,6 +23,12 @@ test("landing uses the navy and coral brand assets", async () => {
   assert.match(css, /#F26A4F/i);
 });
 
+test("mobile hero keeps its Korean headline within a compact display scale", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(css, /@media \(max-width: 700px\)[\s\S]*?h1 \{ font-size: 1\.75rem; \}/);
+});
+
 test("landing explains the moving decision before asking for contact details", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
 

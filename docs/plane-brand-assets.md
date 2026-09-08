@@ -26,3 +26,4 @@
 - `favicon-ongim.png`를 HTML `<link rel="icon">`으로 연결
 - OG 이미지를 네이비·코랄 팔레트로 교체
 - 공개 산출물은 빌드 단계에서 `dist/`에 복사되도록 검증
+- Docker Playwright Chromium으로 1440px 데스크톱과 390px 모바일 화면을 시각 검수
