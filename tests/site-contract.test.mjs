@@ -9,6 +9,7 @@ test("public landing includes share metadata and the estimate landmark", async (
   assert.match(html, /property="og:title"/);
   assert.match(html, /property="og:description"/);
   assert.match(html, /property="og:image"/);
+  assert.match(html, /https:\/\/ongim\.devfor\.link\/og-moving-service\.png/);
   assert.match(html, /<main/);
   assert.match(html, /id="estimate-flow"/);
 });
@@ -110,6 +111,7 @@ test("estimate flow restores only non-contact conditions within the current tab"
 test("production build ships a share image without development inspection code", async () => {
   const output = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
   await access(new URL("../dist/og-moving-service.svg", import.meta.url));
+  await access(new URL("../dist/og-moving-service.png", import.meta.url));
   await access(new URL("../dist/favicon-ongim.png", import.meta.url));
   await access(new URL("../dist/mascot-ongim.png", import.meta.url));
   assert.doesNotMatch(output, /MovingEstimate/);
