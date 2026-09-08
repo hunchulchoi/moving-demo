@@ -1,1 +1,11 @@
 document.documentElement.classList.add("js-ready");
+const form = document.querySelector("#estimate-form");
+const steps = [...form.querySelectorAll("fieldset")];
+const progress = document.querySelector("#estimate-progress");
+const error = document.querySelector("#form-error");
+let current = 0;
+const render = () => { steps.forEach((step, index) => { step.hidden = index !== current; }); progress.textContent = `${current + 1}/5 · ${["이사 조건", "지역", "일정", "연락처", "확인 완료"][current]}을 알려주세요.`; form.querySelector('[data-action="back"]').hidden = current === 0; form.querySelector('[data-action="next"]').textContent = current === 4 ? "처음으로" : current === 3 ? "접수 내용 확인" : "다음"; error.textContent = ""; };
+const valid = () => [...steps[current].querySelectorAll("[required]")].every((field) => field.checkValidity());
+form.addEventListener("click", (event) => { const action = event.target.dataset.action; if (!action) return; if (action === "back") current -= 1; if (action === "next") { if (current === 4) current = 0; else if (!valid()) { error.textContent = "필수 항목을 확인해주세요."; return; } else current += 1; } render(); });
+render();
+window.MovingEstimate = { getState: () => Object.fromEntries(new FormData(form)), goToStep: (step) => { current = Math.max(0, Math.min(4, step - 1)); render(); }, reset: () => { form.reset(); current = 0; render(); } };

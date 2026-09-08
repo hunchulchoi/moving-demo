@@ -30,3 +30,12 @@ test("landing explains the moving decision before asking for contact details", a
 
   assert.match(html, /href="#estimate-flow"[^>]*>이사 견적 시작하기/);
 });
+
+test("estimate flow gathers conditions before contact information", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  for (const name of ["moveType", "moveSize", "origin", "destination", "moveDate", "name", "phone"]) {
+    assert.match(html, new RegExp(`name="${name}"`));
+  }
+  assert.match(html, /aria-live="polite"/);
+  assert.ok(html.indexOf('name="moveType"') < html.indexOf('name="phone"'));
+});
