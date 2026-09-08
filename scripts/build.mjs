@@ -14,7 +14,8 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 
 for (const file of ["index.html", "styles.css", "app.js"]) {
-  const content = await readFile(new URL(file, source), "utf8");
+  let content = await readFile(new URL(file, source), "utf8");
+  if (file === "app.js") content = content.replace(/window\.MovingEstimate\s*=\s*\{[\s\S]*?\};/, "");
   await writeFile(new URL(file, output), compact(content));
 }
 

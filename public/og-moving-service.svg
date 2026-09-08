@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title description">
+  <title id="title">옮김 이사 서비스</title><desc id="description">이사 조건부터 차분하게 확인하는 옮김 서비스</desc>
+  <rect width="1200" height="630" fill="#e7f3f0"/>
+  <path d="M120 470C310 260 550 210 760 265c115 30 208 100 320 228" fill="none" stroke="#0d6d70" stroke-width="38" stroke-linecap="round"/>
+  <text x="112" y="210" fill="#102a2e" font-family="sans-serif" font-size="86" font-weight="700">이사 조건부터</text>
+  <text x="112" y="315" fill="#102a2e" font-family="sans-serif" font-size="86" font-weight="700">차분하게 확인하세요.</text>
+  <text x="116" y="390" fill="#4c6164" font-family="sans-serif" font-size="32">원룸 · 가정 · 보관 · 소형 사무실 이사</text>
+</svg>

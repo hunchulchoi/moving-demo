@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("public landing includes share metadata and the estimate landmark", async () => {
@@ -38,4 +38,10 @@ test("estimate flow gathers conditions before contact information", async () => 
   }
   assert.match(html, /aria-live="polite"/);
   assert.ok(html.indexOf('name="moveType"') < html.indexOf('name="phone"'));
+});
+
+test("production build ships a share image without development inspection code", async () => {
+  const output = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
+  await access(new URL("../dist/og-moving-service.svg", import.meta.url));
+  assert.doesNotMatch(output, /MovingEstimate/);
 });
