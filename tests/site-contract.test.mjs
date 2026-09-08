@@ -79,6 +79,16 @@ test("estimate flow gathers conditions before contact information", async () => 
   assert.ok(html.indexOf('name="moveType"') < html.indexOf('name="phone"'));
 });
 
+test("estimate flow exposes recoverable error and completion states", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(html, /id="form-status"[^>]*aria-live="polite"/);
+  assert.match(html, /data-action="reset"/);
+  assert.match(app, /aria-invalid/);
+  assert.match(app, /현재 입력 조건을 확인했습니다/);
+});
+
 test("production build ships a share image without development inspection code", async () => {
   const output = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
   await access(new URL("../dist/og-moving-service.svg", import.meta.url));
