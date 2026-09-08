@@ -31,6 +31,14 @@ test("container build includes build-script inputs", async () => {
   assert.match(nginx, /Content-Security-Policy/);
   assert.match(nginx, /X-Frame-Options/);
   assert.match(nginx, /X-Content-Type-Options/);
+  assert.match(nginx, /error_page 404 \/404\.html/);
+});
+
+test("deployment ships a branded recovery page for unknown URLs", async () => {
+  const page = await readFile(new URL("../public/404.html", import.meta.url), "utf8");
+
+  assert.match(page, /찾으시는 페이지를 찾지 못했어요/);
+  assert.match(page, /href="\/#estimate-flow"/);
 });
 
 test("release instructions explain verification, build, and local static serving", async () => {
