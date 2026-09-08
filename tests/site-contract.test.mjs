@@ -42,6 +42,10 @@ test("container build includes build-script inputs", async () => {
   assert.match(nginx, /X-Frame-Options/);
   assert.match(nginx, /X-Content-Type-Options/);
   assert.match(nginx, /error_page 404 \/404\.html/);
+  assert.ok(nginx.includes("location ~* \\.(?:css|js)$"));
+  assert.match(nginx, /expires 1y/);
+  assert.match(nginx, /location = \/index\.html/);
+  assert.match(nginx, /expires -1/);
 });
 
 test("deployment ships a branded recovery page for unknown URLs", async () => {
