@@ -76,6 +76,13 @@ test("mobile hero keeps its Korean headline within a compact display scale", asy
   assert.match(css, /@media \(max-width: 700px\)[\s\S]*?h1 \{ font-size: 1\.75rem; \}/);
 });
 
+test("mobile conversion links and FAQ summaries retain 44px touch targets", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(css, /\.service-grid a, \.policy a \{[^}]*min-height: 44px/);
+  assert.match(css, /\.faq summary \{[^}]*min-height: 44px/);
+});
+
 test("landing explains the moving decision before asking for contact details", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
 
@@ -138,4 +145,11 @@ test("production build ships a share image without development inspection code",
   await access(new URL("../dist/favicon-ongim.png", import.meta.url));
   await access(new URL("../dist/mascot-ongim.png", import.meta.url));
   assert.doesNotMatch(output, /MovingEstimate/);
+});
+
+test("production build versions the stylesheet URL to avoid stale CDN assets", async () => {
+  const output = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
+
+  assert.match(output, /href="styles\.css\?v=[a-f0-9]{12}"/);
+  assert.doesNotMatch(output, /__ASSET_VERSION__/);
 });
