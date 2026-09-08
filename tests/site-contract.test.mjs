@@ -89,6 +89,15 @@ test("estimate flow exposes recoverable error and completion states", async () =
   assert.match(app, /현재 입력 조건을 확인했습니다/);
 });
 
+test("estimate flow allows an undecided moving date without bypassing other conditions", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(html, /name="dateUnknown"/);
+  assert.match(app, /syncDateFlexibility/);
+  assert.match(app, /상담 연락처를 알려주세요/);
+});
+
 test("production build ships a share image without development inspection code", async () => {
   const output = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
   await access(new URL("../dist/og-moving-service.svg", import.meta.url));

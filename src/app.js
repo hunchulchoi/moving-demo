@@ -5,22 +5,30 @@ const steps = [...form.querySelectorAll("fieldset")];
 const progress = document.querySelector("#estimate-progress");
 const error = document.querySelector("#form-error");
 const status = document.querySelector("#form-status");
-const labels = ["이사 조건", "지역", "일정", "연락처", "확인 완료"];
+const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착 지역을 알려주세요.", "희망 일정을 알려주세요.", "상담 연락처를 알려주세요.", "입력 조건을 확인했어요."];
+const dateInput = form.elements.moveDate;
+const dateUnknown = form.elements.dateUnknown;
 let current = 0;
 let transitionLocked = false;
 
 const fieldsForCurrentStep = () => [...steps[current].querySelectorAll("[required]")];
 const setStatus = (message) => { status.textContent = message; };
 const clearFieldErrors = () => fieldsForCurrentStep().forEach((field) => field.removeAttribute("aria-invalid"));
+const syncDateFlexibility = () => {
+  dateInput.disabled = dateUnknown.checked;
+  dateInput.required = !dateUnknown.checked;
+  if (dateUnknown.checked) dateInput.value = "";
+};
 
 const render = () => {
   steps.forEach((step, index) => { step.hidden = index !== current; });
-  progress.textContent = `${current + 1}/5 · ${labels[current]}을 알려주세요.`;
+  progress.textContent = `${current + 1}/5 · ${progressMessages[current]}`;
   form.querySelector('[data-action="back"]').hidden = current === 0 || current === 4;
   form.querySelector('[data-action="next"]').hidden = current === 4;
   form.querySelector('[data-action="reset"]').hidden = current !== 4;
   form.querySelector('[data-action="next"]').textContent = current === 3 ? "접수 내용 확인" : "다음";
   error.textContent = "";
+  syncDateFlexibility();
   clearFieldErrors();
   setStatus(current === 4 ? "현재 입력 조건을 확인했습니다. 실제 접수는 전송되지 않았습니다." : "");
 };
@@ -28,7 +36,10 @@ const render = () => {
 const findInvalidField = () => fieldsForCurrentStep().find((field) => !field.checkValidity());
 
 form.addEventListener("input", clearFieldErrors);
-form.addEventListener("change", clearFieldErrors);
+form.addEventListener("change", (event) => {
+  if (event.target.name === "dateUnknown") syncDateFlexibility();
+  clearFieldErrors();
+});
 form.addEventListener("click", (event) => {
   const action = event.target.dataset.action;
   if (!action || transitionLocked) return;
