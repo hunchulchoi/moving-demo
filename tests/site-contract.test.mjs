@@ -13,6 +13,16 @@ test("public landing includes share metadata and the estimate landmark", async (
   assert.match(html, /id="estimate-flow"/);
 });
 
+test("landing uses the navy and coral brand assets", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(html, /favicon-ongim\.png/);
+  assert.match(html, /mascot-ongim\.png/);
+  assert.match(css, /#182B49/i);
+  assert.match(css, /#F26A4F/i);
+});
+
 test("landing explains the moving decision before asking for contact details", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
 
@@ -43,5 +53,7 @@ test("estimate flow gathers conditions before contact information", async () => 
 test("production build ships a share image without development inspection code", async () => {
   const output = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
   await access(new URL("../dist/og-moving-service.svg", import.meta.url));
+  await access(new URL("../dist/favicon-ongim.png", import.meta.url));
+  await access(new URL("../dist/mascot-ongim.png", import.meta.url));
   assert.doesNotMatch(output, /MovingEstimate/);
 });
