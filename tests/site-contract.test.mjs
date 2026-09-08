@@ -12,3 +12,21 @@ test("public landing includes share metadata and the estimate landmark", async (
   assert.match(html, /<main/);
   assert.match(html, /id="estimate-flow"/);
 });
+
+test("landing explains the moving decision before asking for contact details", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+
+  for (const heading of [
+    "내 상황에 맞는 이사",
+    "비용을 바꾸는 조건",
+    "이용 절차",
+    "최근 작업 사례",
+    "보장과 품질 기준",
+    "자주 묻는 질문",
+    "이사 전후에도 필요한 서비스",
+  ]) {
+    assert.match(html, new RegExp(heading));
+  }
+
+  assert.match(html, /href="#estimate-flow"[^>]*>이사 견적 시작하기/);
+});
