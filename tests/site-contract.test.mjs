@@ -129,6 +129,14 @@ test("estimate flow exposes recoverable error and completion states", async () =
   assert.match(app, /현재 입력 조건을 확인했습니다/);
 });
 
+test("estimate step transitions move keyboard focus to the new step", async () => {
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(app, /const render = \(\{ focusStep = false \} = \{\}\)/);
+  assert.match(app, /steps\[current\]\.querySelector\("select, input, button"\)\?\.focus\(\)/);
+  assert.match(app, /render\(\{ focusStep: true \}\)/);
+});
+
 test("estimate flow allows an undecided moving date without bypassing other conditions", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");

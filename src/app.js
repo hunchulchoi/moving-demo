@@ -78,7 +78,7 @@ const shareConditionSummary = async () => {
   }
 };
 
-const render = () => {
+const render = ({ focusStep = false } = {}) => {
   steps.forEach((step, index) => { step.hidden = index !== current; });
   progress.textContent = `${current + 1}/5 · ${progressMessages[current]}`;
   form.querySelector('[data-action="back"]').hidden = current === 0 || current === 4;
@@ -90,6 +90,7 @@ const render = () => {
   syncDateFlexibility();
   clearFieldErrors();
   setStatus(current === 4 ? "현재 입력 조건을 확인했습니다. 실제 접수는 전송되지 않았습니다." : "");
+  if (focusStep) queueMicrotask(() => steps[current].querySelector("select, input, button")?.focus());
 };
 
 const findInvalidField = () => fieldsForCurrentStep().find((field) => !field.checkValidity());
@@ -118,14 +119,14 @@ form.addEventListener("click", (event) => {
     form.reset();
     sessionStorage.removeItem(draftKey);
     current = 0;
-    render();
+    render({ focusStep: true });
     setStatus("입력 내용을 지우고 첫 단계로 돌아왔습니다.");
     return;
   }
 
   if (action === "back") {
     current -= 1;
-    render();
+    render({ focusStep: true });
     setStatus("이전 단계의 입력 내용을 수정할 수 있습니다.");
     return;
   }
@@ -141,7 +142,7 @@ form.addEventListener("click", (event) => {
 
   transitionLocked = true;
   current += 1;
-  render();
+  render({ focusStep: true });
   queueMicrotask(() => { transitionLocked = false; });
 });
 
