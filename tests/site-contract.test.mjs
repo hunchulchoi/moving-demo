@@ -24,8 +24,13 @@ test("deployment exposes the landing through ongim.devfor.link on Traefik", asyn
 
 test("container build includes build-script inputs", async () => {
   const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
+  const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
 
   assert.match(dockerfile, /COPY \.gitignore \.\//);
+  assert.match(dockerfile, /COPY nginx\.conf/);
+  assert.match(nginx, /Content-Security-Policy/);
+  assert.match(nginx, /X-Frame-Options/);
+  assert.match(nginx, /X-Content-Type-Options/);
 });
 
 test("release instructions explain verification, build, and local static serving", async () => {
