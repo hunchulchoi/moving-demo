@@ -77,6 +77,15 @@ test("landing uses the navy and coral brand assets", async () => {
   assert.match(css, /#F26A4F/i);
 });
 
+test("landing provides a keyboard skip link to its main content", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(html, /<a class="skip-link" href="#main-content">본문으로 건너뛰기<\/a>/);
+  assert.match(html, /<main id="main-content" tabindex="-1">/);
+  assert.match(css, /\.skip-link:focus/);
+});
+
 test("mobile hero keeps its Korean headline within a compact display scale", async () => {
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 
