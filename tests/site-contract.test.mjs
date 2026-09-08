@@ -14,6 +14,16 @@ test("public landing includes share metadata and the estimate landmark", async (
   assert.match(html, /id="estimate-flow"/);
 });
 
+test("public landing exposes truthful WebSite structured data", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+
+  assert.match(html, /<script type="application\/ld\+json">/);
+  assert.match(html, /"@type": "WebSite"/);
+  assert.match(html, /"name": "옮김"/);
+  assert.match(html, /"url": "https:\/\/ongim\.devfor\.link\/"/);
+  assert.match(html, /"description": "원룸, 가정, 보관, 소형 사무실 이사를 조건부터 확인하고 상담을 준비하세요\."/);
+});
+
 test("deployment exposes the landing through ongim.devfor.link on Traefik", async () => {
   const compose = await readFile(new URL("../compose.yaml", import.meta.url), "utf8");
 
