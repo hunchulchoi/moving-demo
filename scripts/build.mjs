@@ -16,11 +16,14 @@ await mkdir(output, { recursive: true });
 
 const styles = await readFile(new URL("styles.css", source), "utf8");
 const stylesheetVersion = createHash("sha256").update(compact(styles)).digest("hex").slice(0, 12);
+const app = await readFile(new URL("app.js", source), "utf8");
+const productionApp = app.replace(/window\.MovingEstimate\s*=\s*\{[\s\S]*?\};/, "");
+const appVersion = createHash("sha256").update(compact(productionApp)).digest("hex").slice(0, 12);
 
 for (const file of ["index.html", "styles.css", "app.js"]) {
   let content = await readFile(new URL(file, source), "utf8");
-  if (file === "index.html") content = content.replace("__ASSET_VERSION__", stylesheetVersion);
-  if (file === "app.js") content = content.replace(/window\.MovingEstimate\s*=\s*\{[\s\S]*?\};/, "");
+  if (file === "index.html") content = content.replace("__ASSET_VERSION__", stylesheetVersion).replace("__APP_VERSION__", appVersion);
+  if (file === "app.js") content = productionApp;
   await writeFile(new URL(file, output), compact(content));
 }
 

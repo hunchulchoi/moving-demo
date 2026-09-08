@@ -25,7 +25,7 @@
     </script>
     <link rel="icon" type="image/png" href="favicon-ongim.png">
     <link rel="stylesheet" href="styles.css?v=__ASSET_VERSION__">
-    <script type="module" src="app.js"></script>
+    <script type="module" src="app.js?v=__APP_VERSION__"></script>
   </head>
   <body>
     <header class="site-header">
@@ -80,7 +80,7 @@
           <fieldset data-step="2" hidden><legend>출발과 도착 지역을 알려주세요.</legend><label>출발 지역<input name="origin" required autocomplete="address-level1"></label><label>도착 지역<input name="destination" required autocomplete="address-level1"></label></fieldset>
           <fieldset data-step="3" hidden><legend>희망 일정을 알려주세요.</legend><label>이사 예정일<input name="moveDate" type="date" required></label><label class="check"><input name="dateUnknown" type="checkbox"> 날짜는 아직 정해지지 않았어요.</label><p>정확한 상담 절차는 입력 조건을 확인한 뒤 안내합니다.</p></fieldset>
           <fieldset data-step="4" hidden><legend>상담을 위한 연락처를 알려주세요.</legend><label>이름<input name="name" required autocomplete="name"></label><label>휴대폰 번호<input name="phone" type="tel" required autocomplete="tel"></label><label class="check"><input name="consent" type="checkbox" required> 상담을 위한 개인정보 수집에 동의합니다.</label></fieldset>
-          <fieldset data-step="5" hidden><legend>조건을 확인했어요.</legend><p>현재 입력 조건을 확인했습니다. 이 데모는 실제 접수를 전송하거나 연락처를 저장하지 않습니다.</p></fieldset>
+          <fieldset data-step="5" hidden><legend>조건을 확인했어요.</legend><p>현재 입력 조건을 확인했습니다. 이 데모는 실제 접수를 전송하거나 연락처를 저장하지 않습니다.</p><p>상담을 이어갈 때는 이름·전화번호 없이 이사 조건만 복사하거나 공유할 수 있어요.</p><div class="summary-actions"><button type="button" data-action="copy-summary">조건 복사</button><button type="button" data-action="share-summary">조건 공유</button></div><label class="summary-fallback" for="condition-summary" hidden>이사 조건 요약<textarea id="condition-summary" readonly rows="6"></textarea></label></fieldset>
           <p class="form-error" id="form-error" role="alert"></p><p id="form-status" aria-live="polite"></p><div class="form-actions"><button type="button" data-action="back" hidden>이전</button><button type="button" data-action="next">다음</button><button type="button" data-action="reset" hidden>처음부터 다시 확인</button></div>
         </form>
       </section>

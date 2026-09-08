@@ -8,6 +8,8 @@ const status = document.querySelector("#form-status");
 const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착 지역을 알려주세요.", "희망 일정을 알려주세요.", "상담 연락처를 알려주세요.", "입력 조건을 확인했어요."];
 const dateInput = form.elements.moveDate;
 const dateUnknown = form.elements.dateUnknown;
+const conditionSummary = document.querySelector("#condition-summary");
+const summaryFallback = document.querySelector(".summary-fallback");
 const draftKey = "ongim-estimate-conditions";
 const draftFields = ["moveType", "moveSize", "origin", "destination", "moveDate", "dateUnknown"];
 let current = 0;
@@ -40,6 +42,41 @@ const restoreDraft = () => {
   } catch { sessionStorage.removeItem(draftKey); }
   syncDateFlexibility();
 };
+const buildConditionSummary = () => [
+  "[옮김 이사 조건 요약]",
+  `- 이사 유형: ${form.elements.moveType.value || "미입력"}`,
+  `- 짐 규모: ${form.elements.moveSize.value || "미입력"}`,
+  `- 출발 지역: ${form.elements.origin.value || "미입력"}`,
+  `- 도착 지역: ${form.elements.destination.value || "미입력"}`,
+  `- 이사 예정일: ${dateUnknown.checked ? "미정" : (dateInput.value || "미입력")}`,
+].join("\n");
+const showSummaryFallback = (summary) => {
+  conditionSummary.value = summary;
+  summaryFallback.hidden = false;
+  conditionSummary.focus();
+  conditionSummary.select();
+  setStatus("자동 복사가 어려워 조건 요약을 선택했습니다. 복사해 상담 채널에 붙여넣어 주세요.");
+};
+const copyConditionSummary = async () => {
+  const summary = buildConditionSummary();
+  try {
+    await navigator.clipboard.writeText(summary);
+    setStatus("이름·전화번호 없이 이사 조건만 복사했습니다.");
+  } catch {
+    showSummaryFallback(summary);
+  }
+};
+const shareConditionSummary = async () => {
+  const summary = buildConditionSummary();
+  if (typeof navigator.share !== "function") return copyConditionSummary();
+  try {
+    await navigator.share({ title: "옮김 이사 조건 요약", text: summary });
+    setStatus("이사 조건을 공유했습니다.");
+  } catch (shareError) {
+    if (shareError.name === "AbortError") setStatus("공유를 취소했습니다.");
+    else showSummaryFallback(summary);
+  }
+};
 
 const render = () => {
   steps.forEach((step, index) => { step.hidden = index !== current; });
@@ -49,6 +86,7 @@ const render = () => {
   form.querySelector('[data-action="reset"]').hidden = current !== 4;
   form.querySelector('[data-action="next"]').textContent = current === 3 ? "접수 내용 확인" : "다음";
   error.textContent = "";
+  summaryFallback.hidden = true;
   syncDateFlexibility();
   clearFieldErrors();
   setStatus(current === 4 ? "현재 입력 조건을 확인했습니다. 실제 접수는 전송되지 않았습니다." : "");
@@ -65,6 +103,16 @@ form.addEventListener("change", (event) => {
 form.addEventListener("click", (event) => {
   const action = event.target.dataset.action;
   if (!action || transitionLocked) return;
+
+  if (action === "copy-summary") {
+    copyConditionSummary();
+    return;
+  }
+
+  if (action === "share-summary") {
+    shareConditionSummary();
+    return;
+  }
 
   if (action === "reset") {
     form.reset();

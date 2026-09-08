@@ -49,6 +49,9 @@ test("deployment ships a branded recovery page for unknown URLs", async () => {
 
   assert.match(page, /찾으시는 페이지를 찾지 못했어요/);
   assert.match(page, /href="\/#estimate-flow"/);
+  assert.match(page, /href="\/favicon-ongim\.png"/);
+  assert.match(page, /href="\/404\.css"/);
+  assert.match(page, /src="\/mascot-ongim\.png"/);
 });
 
 test("release instructions explain verification, build, and local static serving", async () => {
@@ -138,6 +141,19 @@ test("estimate flow restores only non-contact conditions within the current tab"
   assert.doesNotMatch(app, /sessionStorage[\s\S]{0,500}phone/);
 });
 
+test("completion lets users copy or share only their moving conditions", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(html, /data-action="copy-summary"/);
+  assert.match(html, /data-action="share-summary"/);
+  assert.match(html, /id="condition-summary"/);
+  assert.match(app, /navigator\.clipboard\.writeText/);
+  assert.match(app, /navigator\.share/);
+  assert.match(app, /이사 조건 요약/);
+  assert.doesNotMatch(app, /buildConditionSummary[\s\S]{0,1000}phone/);
+});
+
 test("production build ships a share image without development inspection code", async () => {
   const output = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
   await access(new URL("../dist/og-moving-service.svg", import.meta.url));
@@ -147,9 +163,11 @@ test("production build ships a share image without development inspection code",
   assert.doesNotMatch(output, /MovingEstimate/);
 });
 
-test("production build versions the stylesheet URL to avoid stale CDN assets", async () => {
+test("production build versions stylesheet and script URLs to avoid stale CDN assets", async () => {
   const output = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
 
   assert.match(output, /href="styles\.css\?v=[a-f0-9]{12}"/);
+  assert.match(output, /src="app\.js\?v=[a-f0-9]{12}"/);
   assert.doesNotMatch(output, /__ASSET_VERSION__/);
+  assert.doesNotMatch(output, /__APP_VERSION__/);
 });
