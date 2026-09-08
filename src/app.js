@@ -8,6 +8,8 @@ const status = document.querySelector("#form-status");
 const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착 지역을 알려주세요.", "희망 일정을 알려주세요.", "상담 연락처를 알려주세요.", "입력 조건을 확인했어요."];
 const dateInput = form.elements.moveDate;
 const dateUnknown = form.elements.dateUnknown;
+const draftKey = "ongim-estimate-conditions";
+const draftFields = ["moveType", "moveSize", "origin", "destination", "moveDate", "dateUnknown"];
 let current = 0;
 let transitionLocked = false;
 
@@ -18,6 +20,25 @@ const syncDateFlexibility = () => {
   dateInput.disabled = dateUnknown.checked;
   dateInput.required = !dateUnknown.checked;
   if (dateUnknown.checked) dateInput.value = "";
+};
+const saveDraft = () => {
+  const draft = Object.fromEntries(draftFields.map((name) => {
+    const field = form.elements[name];
+    return [name, field.type === "checkbox" ? field.checked : field.value];
+  }));
+  sessionStorage.setItem(draftKey, JSON.stringify(draft));
+};
+const restoreDraft = () => {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey) || "{}");
+    draftFields.forEach((name) => {
+      if (draft[name] === undefined) return;
+      const field = form.elements[name];
+      if (field.type === "checkbox") field.checked = Boolean(draft[name]);
+      else field.value = draft[name];
+    });
+  } catch { sessionStorage.removeItem(draftKey); }
+  syncDateFlexibility();
 };
 
 const render = () => {
@@ -35,10 +56,11 @@ const render = () => {
 
 const findInvalidField = () => fieldsForCurrentStep().find((field) => !field.checkValidity());
 
-form.addEventListener("input", clearFieldErrors);
+form.addEventListener("input", () => { clearFieldErrors(); saveDraft(); });
 form.addEventListener("change", (event) => {
   if (event.target.name === "dateUnknown") syncDateFlexibility();
   clearFieldErrors();
+  saveDraft();
 });
 form.addEventListener("click", (event) => {
   const action = event.target.dataset.action;
@@ -46,6 +68,7 @@ form.addEventListener("click", (event) => {
 
   if (action === "reset") {
     form.reset();
+    sessionStorage.removeItem(draftKey);
     current = 0;
     render();
     setStatus("입력 내용을 지우고 첫 단계로 돌아왔습니다.");
@@ -74,6 +97,7 @@ form.addEventListener("click", (event) => {
   queueMicrotask(() => { transitionLocked = false; });
 });
 
+restoreDraft();
 render();
 
 window.MovingEstimate = {

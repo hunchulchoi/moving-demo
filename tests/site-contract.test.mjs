@@ -98,6 +98,15 @@ test("estimate flow allows an undecided moving date without bypassing other cond
   assert.match(app, /상담 연락처를 알려주세요/);
 });
 
+test("estimate flow restores only non-contact conditions within the current tab", async () => {
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(app, /sessionStorage/);
+  assert.match(app, /moveType/);
+  assert.match(app, /moveDate/);
+  assert.doesNotMatch(app, /sessionStorage[\s\S]{0,500}phone/);
+});
+
 test("production build ships a share image without development inspection code", async () => {
   const output = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
   await access(new URL("../dist/og-moving-service.svg", import.meta.url));
