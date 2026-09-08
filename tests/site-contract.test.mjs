@@ -115,6 +115,8 @@ test("estimate flow gathers conditions before contact information", async () => 
   }
   assert.match(html, /aria-live="polite"/);
   assert.ok(html.indexOf('name="moveType"') < html.indexOf('name="phone"'));
+  assert.match(html, /name="phone"[^>]*inputmode="tel"/);
+  assert.ok(html.includes('pattern="01[0-9]-?\\d{3,4}-?\\d{4}"'));
 });
 
 test("estimate flow exposes recoverable error and completion states", async () => {
