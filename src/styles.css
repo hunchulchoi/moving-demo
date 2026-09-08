@@ -1,0 +1,15 @@
+:root { color-scheme: light; font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; color: #102a2e; background: #f7fbfa; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.site-header { display: flex; align-items: center; justify-content: space-between; max-width: 1120px; margin: 0 auto; padding: 20px; }
+.brand { color: inherit; font-size: 1.25rem; font-weight: 800; text-decoration: none; }
+.header-cta, .button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; padding: 0 18px; font-weight: 700; text-decoration: none; }
+.header-cta { color: #0d5b5d; }
+.hero, .estimate-shell { max-width: 1120px; margin: 0 auto; padding: 64px 20px; }
+.hero { min-height: 60vh; display: grid; align-content: center; gap: 20px; }
+.eyebrow { color: #0d6d70; font-weight: 700; margin: 0; }
+h1 { max-width: 760px; margin: 0; font-size: clamp(2.7rem, 8vw, 5.8rem); letter-spacing: -0.06em; line-height: 1.02; }
+p { max-width: 620px; color: #4c6164; font-size: 1.0625rem; line-height: 1.65; }
+.button-primary { width: fit-content; color: #fff; background: #0d6d70; }
+.estimate-shell { background: #e7f3f0; border-radius: 32px 32px 0 0; }
+@media (max-width: 480px) { .hero, .estimate-shell { padding: 48px 20px; } }
