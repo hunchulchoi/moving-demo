@@ -5,12 +5,26 @@ import test from "node:test";
 test("public landing includes share metadata and the estimate landmark", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
 
-  assert.match(html, /<link rel="canonical"/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/ongim\.devfor\.link\/"/);
   assert.match(html, /property="og:title"/);
   assert.match(html, /property="og:description"/);
   assert.match(html, /property="og:image"/);
   assert.match(html, /<main/);
   assert.match(html, /id="estimate-flow"/);
+});
+
+test("deployment exposes the landing through ongim.devfor.link on Traefik", async () => {
+  const compose = await readFile(new URL("../compose.yaml", import.meta.url), "utf8");
+
+  assert.match(compose, /traefik\.docker\.network:\s*traefik_default/);
+  assert.match(compose, /Host\(`ongim\.devfor\.link`\)/);
+  assert.match(compose, /traefik\.http\.routers\.ongim\.tls:\s*"true"/);
+});
+
+test("container build includes build-script inputs", async () => {
+  const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
+
+  assert.match(dockerfile, /COPY \.gitignore \.\//);
 });
 
 test("landing uses the navy and coral brand assets", async () => {

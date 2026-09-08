@@ -1,0 +1,19 @@
+services:
+  ongim:
+    build: .
+    restart: unless-stopped
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik_default
+      traefik.http.routers.ongim.entrypoints: web,websecure
+      traefik.http.routers.ongim.rule: Host(`ongim.devfor.link`)
+      traefik.http.routers.ongim.service: ongim
+      traefik.http.routers.ongim.tls: "true"
+      traefik.http.services.ongim.loadbalancer.server.port: "80"
+    networks:
+      - traefik
+
+networks:
+  traefik:
+    name: traefik_default
+    external: true

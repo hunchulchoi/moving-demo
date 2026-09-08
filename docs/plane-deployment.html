@@ -1,0 +1,6 @@
+<h1>08. 배포 — ongim.devfor.link</h1>
+<p>공개 주소는 <a href="https://ongim.devfor.link">https://ongim.devfor.link</a>로 확정했다.</p>
+<h2>구성</h2>
+<ul><li>정적 산출물: Docker 다단계 빌드 → Nginx</li><li>라우팅: <code>traefik_default</code> 외부 네트워크</li><li>호스트 규칙: <code>Host(`ongim.devfor.link`)</code></li><li>진입점: <code>web,websecure</code> + TLS</li><li>검색·공유: canonical, OG URL·이미지를 <code>https://ongim.devfor.link/</code> 기준으로 반영</li></ul>
+<h2>검증</h2>
+<ul><li>정적 테스트 8개 통과</li><li>Docker 이미지 빌드 및 컨테이너 기동 확인</li><li>Traefik 강제 경유 응답 확인</li><li>공개 HTTPS 주소에서 랜딩 타이틀과 OG URL 응답 확인</li></ul>
