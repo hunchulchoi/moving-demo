@@ -169,6 +169,15 @@ test("production build ships a share image without development inspection code",
   assert.doesNotMatch(output, /MovingEstimate/);
 });
 
+test("production build exposes only the real public URL to search crawlers", async () => {
+  const robots = await readFile(new URL("../dist/robots.txt", import.meta.url), "utf8");
+  const sitemap = await readFile(new URL("../dist/sitemap.xml", import.meta.url), "utf8");
+
+  assert.match(robots, /Sitemap: https:\/\/ongim\.devfor\.link\/sitemap\.xml/);
+  assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/<\/loc>/);
+  assert.doesNotMatch(sitemap, /강남|service|review/i);
+});
+
 test("production build versions stylesheet and script URLs to avoid stale CDN assets", async () => {
   const output = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
 

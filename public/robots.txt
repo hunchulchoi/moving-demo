@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ongim.devfor.link/sitemap.xml
