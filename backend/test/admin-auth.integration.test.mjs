@@ -155,6 +155,22 @@ integration("returns 409 for a stale intake status update", async (t) => {
   assert.equal(staleBody.error.code, "version_conflict");
 });
 
+integration("lets an operator manage intake consultation details", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: staff } = await client.query(`INSERT INTO staff_account (email, password_hash, role) VALUES ('detail-actor@example.test', 'hash', 'operator'), ('detail-assignee@example.test', 'hash', 'operator') RETURNING id`);
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('HTTP 상세', '01055556666') RETURNING id");
+  const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'consulting', 'INT-DETAIL-HTTP', false) RETURNING id", [customer.id]);
+  const headers = { cookie: `session=${await createSession(client, staff[0].id)}`, "content-type": "application/json" };
+  const assign = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/assignment`, { method: "PATCH", headers, body: JSON.stringify({ assigneeId: Number(staff[1].id), nextContactAt: "2026-10-01T09:00:00+09:00", version: 0 }) });
+  const note = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/notes`, { method: "POST", headers, body: JSON.stringify({ body: "상담 메모" }) });
+  const detail = await fetch(`${base}/api/v1/admin/intakes/${intake.id}`, { headers });
+  const body = await detail.json();
+  assert.equal(assign.status, 204);
+  assert.equal(note.status, 201);
+  assert.equal(detail.status, 200);
+  assert.equal(body.notes[0].body, "상담 메모");
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");

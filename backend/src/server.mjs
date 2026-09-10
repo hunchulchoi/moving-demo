@@ -1,7 +1,7 @@
 import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
-import { createManualIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
+import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -175,6 +175,31 @@ async function handleIntakeStatusChange(request, response, client, intakeId) {
   sendJson(response, 200, intake);
 }
 
+async function requireStaff(request, response, client) {
+  const session = await findActiveSession(client, sessionToken(request.headers.cookie));
+  if (!session) { sendJson(response, 401, { error: { code: "unauthenticated" } }); return null; }
+  return session;
+}
+
+async function handleAssignment(request, response, client, intakeId) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  await assignIntake(client, intakeId, await readJson(request), { actorStaffAccountId: session.staffAccountId });
+  response.writeHead(204); response.end();
+}
+
+async function handleNote(request, response, client, intakeId) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  await addConsultationNote(client, intakeId, await readJson(request), { actorStaffAccountId: session.staffAccountId });
+  sendJson(response, 201, {});
+}
+
+async function handleIntakeDetail(request, response, client, intakeId) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  const detail = await getAdminIntake(client, intakeId);
+  if (!detail) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
+  sendJson(response, 200, detail);
+}
+
 export function createServer({ client }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -260,6 +285,12 @@ export function createServer({ client }) {
       });
       return;
     }
+    const assignmentMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)\/assignment$/);
+    if (request.method === "PATCH" && assignmentMatch) { handleAssignment(request, response, client, Number(assignmentMatch[1])).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const noteMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)\/notes$/);
+    if (request.method === "POST" && noteMatch) { handleNote(request, response, client, Number(noteMatch[1])).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const detailMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)$/);
+    if (request.method === "GET" && detailMatch) { handleIntakeDetail(request, response, client, Number(detailMatch[1])).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     sendJson(response, 404, { error: { code: "not_found" } });
   });
 }
