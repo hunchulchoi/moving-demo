@@ -13,8 +13,11 @@ const dateUnknown = form.elements.dateUnknown;
 const dateBadge = form.querySelector("#date-badge");
 const conditionSummary = document.querySelector("#condition-summary");
 const summaryFallback = document.querySelector(".summary-fallback");
+const estimateDialog = document.querySelector("#estimate-flow");
 const postcodeDialog = document.querySelector("#postcode-dialog");
 const postcodeContainer = document.querySelector("#postcode-container");
+let estimateOpener = null;
+let scrollLockCount = 0;
 const draftKey = "ongim-estimate-conditions";
 const draftFields = ["moveType", "moveSize", "origin", "originDetail", "destination", "destinationDetail", "moveDate", "dateUnknown"];
 let current = 0;
@@ -127,28 +130,75 @@ const appendChat = (role, text) => {
   chatThread.append(row);
 };
 
-const syncChatThread = () => {
-  if (!chatThread) return;
-  chatThread.replaceChildren();
-  appendChat("bot", "어떤 이사를 준비하세요?");
+const buildChatMessages = () => {
+  const items = [{ role: "bot", text: "어떤 이사를 준비하세요?" }];
   if (form.elements.moveType.value) {
-    appendChat("user", form.elements.moveType.value);
-    appendChat("bot", "짐은 어느 정도예요?");
+    items.push({ role: "user", text: form.elements.moveType.value });
+    items.push({ role: "bot", text: "짐은 어느 정도예요?" });
   }
-  if (form.elements.moveSize.value) appendChat("user", form.elements.moveSize.value);
-  if (current >= 1) appendChat("bot", "출발지와 도착지를 알려주세요. 주소 검색으로 고르면 됩니다.");
+  if (form.elements.moveSize.value) items.push({ role: "user", text: form.elements.moveSize.value });
+  if (current >= 1) items.push({ role: "bot", text: "출발지와 도착지를 알려주세요. 주소 검색으로 고르면 됩니다." });
   const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ");
   const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ");
-  if (current >= 2 && originText && destText) appendChat("user", `${originText} → ${destText}`);
-  if (current >= 2) appendChat("bot", "이사는 언제로 보고 계세요?");
-  if (current >= 3 && dateUnknown.checked) appendChat("user", "아직 미정이에요");
-  else if (current >= 3 && dateInput.value) appendChat("user", formatDateWithDay(dateInput.value));
-  if (current >= 3) appendChat("bot", "상담을 위해 이름과 연락처만 남겨주세요.");
+  if (current >= 2 && originText && destText) items.push({ role: "user", text: `${originText}에서 ${destText}` });
+  if (current >= 2) items.push({ role: "bot", text: "이사는 언제로 보고 계세요?" });
+  if (current >= 3 && dateUnknown.checked) items.push({ role: "user", text: "아직 미정이에요" });
+  else if (current >= 3 && dateInput.value) items.push({ role: "user", text: formatDateWithDay(dateInput.value) });
+  if (current >= 3) items.push({ role: "bot", text: "상담을 위해 이름과 연락처만 남겨주세요." });
   if (current >= 4 && form.elements.name.value) {
-    appendChat("user", `${form.elements.name.value} 님, 연락처를 남겼어요.`);
-    appendChat("bot", "견적 신청이 정상 접수되었습니다! 담당 매니저가 조건을 확인한 뒤 빠르게 연락드릴게요.");
+    items.push({ role: "user", text: `${form.elements.name.value} 님, 연락처를 남겼어요.` });
+    items.push({ role: "bot", text: "견적 신청이 정상 접수되었습니다! 담당 매니저가 조건을 확인한 뒤 빠르게 연락드릴게요." });
   }
-  chatThread.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  return items;
+};
+
+const currentUserReply = () => {
+  if (current === 1) {
+    const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ");
+    const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ");
+    return originText && destText ? `${originText}에서 ${destText}` : "";
+  }
+  if (current === 2 && dateUnknown.checked) return "아직 미정이에요";
+  if (current === 2 && dateInput.value) return formatDateWithDay(dateInput.value);
+  if (current === 3 && form.elements.name.value) return `${form.elements.name.value} 님, 연락처를 남겼어요.`;
+  return "";
+};
+
+const syncChatThread = () => {
+  if (!chatThread) return;
+  const items = buildChatMessages();
+  if (items.length < chatThread.children.length) chatThread.replaceChildren();
+  const added = items.slice(chatThread.children.length);
+  added.forEach((item) => appendChat(item.role, item.text));
+  if (added.length) scrollLatestPrompt();
+};
+
+const scrollLatestPrompt = () => {
+  if (!estimateDialog?.open) return;
+  const bots = chatThread?.querySelectorAll(".chat-row-bot");
+  const target = bots?.[bots.length - 1] || steps[current];
+  if (!target) return;
+  target.style.scrollMarginTop = "8px";
+  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  window.requestAnimationFrame(() => {
+    target.scrollIntoView({ block: "start", behavior });
+  });
+};
+
+const advanceStep = (previewUserText) => {
+  if (previewUserText) {
+    appendChat("user", previewUserText);
+    if (estimateDialog?.open) {
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      chatThread.lastElementChild?.scrollIntoView({ block: "end", behavior });
+    }
+  }
+  transitionLocked = true;
+  window.setTimeout(() => {
+    current += 1;
+    render({ focusStep: true });
+    transitionLocked = false;
+  }, 280);
 };
 
 const syncChoiceButtons = () => {
@@ -224,6 +274,7 @@ const openAlertDialog = async ({ title, description, confirmLabel = "확인", ca
     cancelButtonText: cancelLabel,
     confirmButtonColor: "#f26a4f",
     cancelButtonColor: "#182b49",
+    target: estimateDialog?.open ? estimateDialog : undefined,
     customClass: { popup: "ongim-swal" },
   });
   return result.isConfirmed;
@@ -340,7 +391,7 @@ const render = ({ focusStep = false } = {}) => {
 
   if (backBtn) backBtn.hidden = current === 0 || current === 4;
   if (nextBtn) nextBtn.hidden = current === 4;
-  if (resetBtn) resetBtn.hidden = current === 0;
+  if (resetBtn) resetBtn.hidden = false;
   if (draftBtn) draftBtn.hidden = current === 4;
   if (nextBtn) nextBtn.textContent = current === 3 ? "견적 신청하기" : "다음";
 
@@ -387,14 +438,19 @@ const selectedAddress = (data) => {
 let savedScrollY = 0;
 
 const lockScroll = () => {
-  savedScrollY = window.scrollY;
-  document.documentElement.classList.add("modal-open");
-  document.body.classList.add("modal-open");
-  document.documentElement.style.overflow = "hidden";
-  document.body.style.overflow = "hidden";
+  if (scrollLockCount === 0) {
+    savedScrollY = window.scrollY;
+    document.documentElement.classList.add("modal-open");
+    document.body.classList.add("modal-open");
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+  }
+  scrollLockCount += 1;
 };
 
 const unlockScroll = () => {
+  scrollLockCount = Math.max(0, scrollLockCount - 1);
+  if (scrollLockCount > 0) return;
   document.documentElement.classList.remove("modal-open");
   document.body.classList.remove("modal-open");
   document.documentElement.style.overflow = "";
@@ -402,6 +458,30 @@ const unlockScroll = () => {
   if (typeof savedScrollY === "number") {
     window.scrollTo({ top: savedScrollY, behavior: "instant" });
   }
+};
+
+const syncEstimateHash = (open) => {
+  const nextHash = open ? "#estimate-flow" : "";
+  const currentHash = location.hash === "#estimate-flow" ? "#estimate-flow" : "";
+  if (currentHash === nextHash) return;
+  const url = `${location.pathname}${location.search}${nextHash}`;
+  history.replaceState(null, "", url);
+};
+
+const openEstimate = (opener) => {
+  if (!estimateDialog) return;
+  estimateOpener = opener instanceof HTMLElement ? opener : document.activeElement;
+  if (!estimateDialog.open) {
+    estimateDialog.showModal();
+    lockScroll();
+  }
+  syncEstimateHash(true);
+  scrollLatestPrompt();
+};
+
+const closeEstimate = () => {
+  if (!estimateDialog?.open) return;
+  estimateDialog.close();
 };
 
 const openPostcode = (targetName) => {
@@ -448,6 +528,11 @@ form.addEventListener("change", (event) => {
   saveDraft();
 });
 form.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-action='close-estimate']")) {
+    closeEstimate();
+    return;
+  }
+
   const stepItem = event.target.closest(".estimate-stepper [data-step-index]");
   if (stepItem) {
     const index = Number(stepItem.dataset.stepIndex);
@@ -470,12 +555,7 @@ form.addEventListener("click", async (event) => {
         error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
         return;
       }
-      transitionLocked = true;
-      window.setTimeout(() => {
-        current += 1;
-        render({ focusStep: true });
-        transitionLocked = false;
-      }, 280);
+      advanceStep(currentUserReply());
     }
     return;
   }
@@ -545,10 +625,7 @@ form.addEventListener("click", async (event) => {
     clearDraft();
   }
 
-  transitionLocked = true;
-  current += 1;
-  render({ focusStep: true });
-  queueMicrotask(() => { transitionLocked = false; });
+  advanceStep(currentUserReply());
 });
 
 postcodeDialog.addEventListener("click", (event) => {
@@ -569,8 +646,31 @@ postcodeDialog.addEventListener("touchmove", (event) => {
   if (event.target === postcodeDialog) event.preventDefault();
 }, { passive: false });
 
+estimateDialog?.addEventListener("close", () => {
+  unlockScroll();
+  syncEstimateHash(false);
+  if (estimateOpener?.focus) estimateOpener.focus();
+});
+
+estimateDialog?.addEventListener("click", (event) => {
+  if (event.target === estimateDialog) closeEstimate();
+});
+
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href="#estimate-flow"]');
+  if (!link) return;
+  event.preventDefault();
+  openEstimate(link);
+});
+
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#estimate-flow") openEstimate();
+  else if (estimateDialog?.open) closeEstimate();
+});
+
 restoreDraft();
 render();
+if (location.hash === "#estimate-flow") openEstimate();
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const header = document.querySelector(".site-header");
@@ -605,3 +705,20 @@ window.MovingEstimate = {
   goToStep: (step) => { current = Math.max(0, Math.min(4, step - 1)); render(); },
   reset: () => { form.reset(); datePromptAnswered = false; current = 0; render(); },
 };
+
+import("./work-cases.mjs").then(({ recentWorkCases }) => {
+  const container = document.querySelector("#recent-work-cases");
+  if (!container) return;
+  container.replaceChildren(...recentWorkCases.map((item) => {
+    const card = document.createElement("article");
+    card.className = "case-card reveal";
+    const meta = document.createElement("p"); meta.className = "case-meta"; meta.textContent = `${item.date} · ${item.area}`;
+    const service = document.createElement("span"); service.className = "case-service"; service.textContent = item.service;
+    const title = document.createElement("h3"); title.textContent = item.title;
+    const detail = document.createElement("p"); detail.className = "case-detail"; detail.textContent = item.detail;
+    const footer = document.createElement("div"); footer.className = "case-footer";
+    const tag = document.createElement("span"); tag.className = "case-tag"; tag.textContent = item.tag;
+    const demo = document.createElement("span"); demo.className = "case-demo"; demo.textContent = "데모 사례";
+    footer.append(tag, demo); card.append(meta, service, title, detail, footer); return card;
+  }));
+});

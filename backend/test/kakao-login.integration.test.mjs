@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 import test from "node:test";
 import { runMigrations } from "../src/migrate.mjs";
 import { createServer } from "../src/server.mjs";
 
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
-const databaseUrl = process.env.TEST_DATABASE_URL ?? readFileSync(resolve(process.cwd(), "../../../.env"), "utf8").match(/^DATABASE_URL=(.*)$/m)?.[1];
+const databaseUrl = process.env.TEST_DATABASE_URL ?? readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env"), "utf8").match(/^DATABASE_URL=(.*)$/m)?.[1];
 
 integration("creates a customer OAuth session only after a valid Kakao callback state", async (t) => {
   const schema = `kakao_test_${randomUUID().replaceAll("-", "")}`;
