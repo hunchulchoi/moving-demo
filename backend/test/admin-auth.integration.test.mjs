@@ -127,6 +127,34 @@ integration("lets an authenticated operator create an auditable manual intake", 
   assert.deepEqual(audit.rows, [{ action: "intake.manually_created", actor_staff_account_id: operator.id }]);
 });
 
+integration("returns 409 for a stale intake status update", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [operator] } = await client.query(
+    "INSERT INTO staff_account (email, password_hash, role) VALUES ($1, $2, 'operator') RETURNING id",
+    ["status-http-operator@example.test", "hash"],
+  );
+  const { rows: [customer] } = await client.query(
+    "INSERT INTO customer (full_name, phone) VALUES ('전이 고객', '01033334444') RETURNING id",
+  );
+  const { rows: [intake] } = await client.query(
+    "INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'new', 'INT-HTTP-STATE', false) RETURNING id",
+    [customer.id],
+  );
+  const token = await createSession(client, operator.id);
+  const headers = { cookie: `session=${token}`, "content-type": "application/json" };
+  const first = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/status`, {
+    method: "PATCH", headers, body: JSON.stringify({ status: "on_hold", reason: "customer asked", version: 0 }),
+  });
+  const stale = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/status`, {
+    method: "PATCH", headers, body: JSON.stringify({ status: "closed", reason: "duplicate", version: 0 }),
+  });
+  const staleBody = await stale.json();
+
+  assert.equal(first.status, 200);
+  assert.equal(stale.status, 409);
+  assert.equal(staleBody.error.code, "version_conflict");
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");

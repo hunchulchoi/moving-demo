@@ -1,7 +1,7 @@
 import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
-import { createManualIntake, listAdminIntakes } from "./admin-intakes.mjs";
+import { createManualIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -163,6 +163,18 @@ async function handleManualIntake(request, response, client) {
   sendJson(response, 201, intake);
 }
 
+async function handleIntakeStatusChange(request, response, client, intakeId) {
+  const session = await findActiveSession(client, sessionToken(request.headers.cookie));
+  if (!session) {
+    sendJson(response, 401, { error: { code: "unauthenticated" } });
+    return;
+  }
+  const intake = await transitionIntakeStatus(client, intakeId, await readJson(request), {
+    actorStaffAccountId: session.staffAccountId,
+  });
+  sendJson(response, 200, intake);
+}
+
 export function createServer({ client }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -227,6 +239,21 @@ export function createServer({ client }) {
       handleManualIntake(request, response, client).catch((error) => {
         if (!response.headersSent && error.code === "validation_error") {
           sendJson(response, 422, { error: { code: error.code, fields: error.fields } });
+          return;
+        }
+        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      });
+      return;
+    }
+    const intakeStatusMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)\/status$/);
+    if (request.method === "PATCH" && intakeStatusMatch) {
+      handleIntakeStatusChange(request, response, client, Number(intakeStatusMatch[1])).catch((error) => {
+        if (!response.headersSent && error.code === "validation_error") {
+          sendJson(response, 422, { error: { code: error.code, fields: error.fields } });
+          return;
+        }
+        if (!response.headersSent && error.code === "version_conflict") {
+          sendJson(response, 409, { error: { code: error.code } });
           return;
         }
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
