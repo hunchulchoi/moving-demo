@@ -51,3 +51,15 @@ integration("creates attachment metadata with a server-generated opaque object k
   const stored = await client.query("SELECT object_key, bucket FROM attachment");
   assert.deepEqual(stored.rows, [{ object_key: attachment.objectKey, bucket: "moving-private" }]);
 });
+
+integration("allows private field attachments to be linked to an intake", async (t) => {
+  const client = await withDatabase(t);
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('현장 고객', '01012121212') RETURNING id");
+  const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'consulting', 'INT-FIELD-1', false) RETURNING id", [customer.id]);
+  const attachment = await createAttachment(client, {
+    entityType: "intake", entityId: intake.id, purpose: "measurement", contentType: "image/jpeg", byteSize: 2048, checksumSha256: "b".repeat(64),
+  }, { bucket: "moving-private" });
+  const stored = await client.query("SELECT entity_type, entity_id, purpose FROM attachment");
+  assert.deepEqual(stored.rows, [{ entity_type: "intake", entity_id: intake.id, purpose: "measurement" }]);
+  assert.match(attachment.objectKey, /^attachments\//);
+});
