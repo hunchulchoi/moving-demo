@@ -1,0 +1,23 @@
+import { once } from "node:events";
+import pg from "pg";
+import { loadConfig } from "./config.mjs";
+import { runMigrations as defaultRunMigrations } from "./migrate.mjs";
+import { createServer } from "./server.mjs";
+
+export async function startApplication({ env = process.env, PoolClass = pg.Pool, runMigrations = defaultRunMigrations, port = Number(env.PORT || 3000) } = {}) {
+  const config = loadConfig(env);
+  const pool = new PoolClass({ connectionString: config.databaseUrl });
+  const client = await pool.connect();
+  try { await runMigrations(client); } finally { client.release(); }
+  const server = createServer({ client: pool });
+  server.listen(port, "0.0.0.0");
+  await once(server, "listening");
+  return {
+    port: server.address().port,
+    async close() { server.close(); await once(server, "close"); await pool.end(); },
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startApplication().then(({ port }) => process.stdout.write(`listening on ${port}\n`)).catch((error) => { process.stderr.write(`${error.message}\n`); process.exitCode = 1; });
+}
