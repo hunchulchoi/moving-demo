@@ -1,0 +1,19 @@
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+export function createS3Client({ endpoint, region, forcePathStyle, accessKeyId, secretAccessKey }) {
+  return new S3Client({
+    endpoint,
+    region,
+    forcePathStyle,
+    credentials: { accessKeyId, secretAccessKey },
+  });
+}
+
+export function createUploadUrl(client, { bucket, objectKey, contentType, expiresIn }) {
+  return getSignedUrl(
+    client,
+    new PutObjectCommand({ Bucket: bucket, Key: objectKey, ContentType: contentType }),
+    { expiresIn },
+  );
+}
