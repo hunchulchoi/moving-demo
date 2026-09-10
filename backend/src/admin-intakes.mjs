@@ -57,7 +57,7 @@ export async function createManualIntake(client, input, { actorStaffAccountId })
 }
 
 export async function transitionIntakeStatus(client, intakeId, input, { actorStaffAccountId }) {
-  const allowedStatuses = new Set(["new", "consulting", "estimate_proposed", "booking_pending", "on_hold", "completed", "closed"]);
+  const allowedStatuses = new Set(["new", "consulting", "estimate_proposed", "on_hold", "completed", "closed"]);
   if (!allowedStatuses.has(input?.status) || !Number.isInteger(input?.version) || input.version < 0) {
     const error = new Error("invalid intake status transition");
     error.code = "validation_error";

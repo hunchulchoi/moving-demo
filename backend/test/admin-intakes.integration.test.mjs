@@ -153,6 +153,10 @@ integration("changes an intake status once with a reason and rejects a stale ver
     action: "intake.status_changed", reason: "customer requested delay",
     before_data: { status: "new", version: 0 }, after_data: { status: "on_hold", version: 1 },
   }]);
+  await assert.rejects(
+    transitionIntakeStatus(client, intake.id, { status: "booking_pending", version: 1 }, { actorStaffAccountId: operator.id }),
+    (error) => error.code === "validation_error",
+  );
 });
 
 integration("assigns staff and returns consultation notes with history", async (t) => {
