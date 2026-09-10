@@ -30,14 +30,22 @@ export async function createPublicIntake(client, input, { idempotencyKey }) {
   const requestFingerprint = fingerprint(input);
   await client.query("BEGIN");
   try {
-    const existing = await client.query(
-      `SELECT request_fingerprint, response_body
-         FROM idempotency_record
-        WHERE scope = $1 AND idempotency_key = $2
-        FOR UPDATE`,
-      [scope, idempotencyKey],
+    const claim = await client.query(
+      `INSERT INTO idempotency_record (
+        scope, idempotency_key, request_fingerprint, response_status, response_body
+      ) VALUES ($1, $2, $3, 0, $4)
+      ON CONFLICT (scope, idempotency_key) DO NOTHING
+      RETURNING id`,
+      [scope, idempotencyKey, requestFingerprint, {}],
     );
-    if (existing.rowCount > 0) {
+    if (claim.rowCount === 0) {
+      const existing = await client.query(
+        `SELECT request_fingerprint, response_body
+           FROM idempotency_record
+          WHERE scope = $1 AND idempotency_key = $2
+          FOR UPDATE`,
+        [scope, idempotencyKey],
+      );
       if (existing.rows[0].request_fingerprint !== requestFingerprint) {
         const error = new Error("idempotency key was reused with a different request");
         error.code = "idempotency_conflict";
@@ -62,10 +70,10 @@ export async function createPublicIntake(client, input, { idempotencyKey }) {
     await client.query("UPDATE intake SET intake_number = $2 WHERE id = $1", [intake.id, intakeNumber]);
     const response = { intakeId: `intake_${intake.id}`, intakeNumber, status: "received" };
     await client.query(
-      `INSERT INTO idempotency_record (
-        scope, idempotency_key, request_fingerprint, response_status, response_body
-      ) VALUES ($1, $2, $3, $4, $5)`,
-      [scope, idempotencyKey, requestFingerprint, 201, response],
+      `UPDATE idempotency_record
+          SET response_status = 201, response_body = $3
+        WHERE scope = $1 AND idempotency_key = $2`,
+      [scope, idempotencyKey, response],
     );
     await client.query("COMMIT");
     return response;
