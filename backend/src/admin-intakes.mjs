@@ -5,6 +5,7 @@ function pagination(input) {
     : 20;
   return { page, pageSize };
 }
+function maskPhone(phone) { return phone.length <= 4 ? '*'.repeat(phone.length) : `${phone.slice(0, 3)}${'*'.repeat(Math.max(1, phone.length - 7))}${phone.slice(-4)}`; }
 
 function validateManualInput(input) {
   const fields = {};
@@ -132,10 +133,10 @@ export async function addConsultationNote(client, intakeId, input, { actorStaffA
   } catch (error) { await client.query("ROLLBACK"); throw error; }
 }
 
-export async function getAdminIntake(client, intakeId) {
+export async function getAdminIntake(client, intakeId, { includeFullContact = false } = {}) {
   const intake = await client.query(
-    `SELECT i.next_contact_at, a.id AS assignee_id, a.email AS assignee_email
-       FROM intake i LEFT JOIN staff_account a ON a.id = i.assigned_staff_account_id WHERE i.id = $1 AND i.is_demo = false`, [intakeId],
+    `SELECT i.next_contact_at, a.id AS assignee_id, a.email AS assignee_email, c.full_name, c.phone
+       FROM intake i JOIN customer c ON c.id=i.customer_id LEFT JOIN staff_account a ON a.id = i.assigned_staff_account_id WHERE i.id = $1 AND i.is_demo = false`, [intakeId],
   );
   if (intake.rowCount === 0) return null;
   const notes = await client.query(
@@ -153,7 +154,7 @@ export async function getAdminIntake(client, intakeId) {
     [intakeId],
   );
   const row = intake.rows[0];
-  return { assignee: row.assignee_id ? { id: row.assignee_id, email: row.assignee_email } : null, nextContactAt: row.next_contact_at?.toISOString(), notes: notes.rows.map((note) => ({ body: note.body, author: { id: note.author_id, email: note.author_email } })), history: history.rows.map((event) => ({ action: event.action, reason: event.reason, before: event.before_data, after: event.after_data, createdAt: event.created_at.toISOString(), actor: event.actor_id ? { id: event.actor_id, email: event.actor_email } : null })), attachments: attachments.rows.map((attachment) => ({ id: attachment.id, purpose: attachment.purpose, contentType: attachment.content_type, byteSize: attachment.byte_size, createdAt: attachment.created_at.toISOString() })) };
+  return { customer: { name: row.full_name, phone: includeFullContact ? row.phone : maskPhone(row.phone) }, assignee: row.assignee_id ? { id: row.assignee_id, email: row.assignee_email } : null, nextContactAt: row.next_contact_at?.toISOString(), notes: notes.rows.map((note) => ({ body: note.body, author: { id: note.author_id, email: note.author_email } })), history: history.rows.map((event) => ({ action: event.action, reason: event.reason, before: event.before_data, after: event.after_data, createdAt: event.created_at.toISOString(), actor: event.actor_id ? { id: event.actor_id, email: event.actor_email } : null })), attachments: attachments.rows.map((attachment) => ({ id: attachment.id, purpose: attachment.purpose, contentType: attachment.content_type, byteSize: attachment.byte_size, createdAt: attachment.created_at.toISOString() })) };
 }
 
 export async function listAdminIntakes(client, input = {}) {
@@ -198,7 +199,7 @@ export async function listAdminIntakes(client, input = {}) {
       id: `intake_${row.id}`,
       intakeNumber: row.intake_number,
       status: row.status,
-      customer: { name: row.full_name, phone: row.phone },
+      customer: { name: row.full_name, phone: input.maskContacts ? maskPhone(row.phone) : row.phone },
       moveType: row.move_type,
       originSummary: row.origin_summary,
       destinationSummary: row.destination_summary,

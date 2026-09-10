@@ -157,6 +157,7 @@ async function handleAdminIntakeList(request, response, client, url) {
     to: url.searchParams.get("to") ?? undefined,
     page: Number(url.searchParams.get("page")),
     pageSize: Number(url.searchParams.get("pageSize")),
+    maskContacts: true,
   });
   sendJson(response, 200, intakes);
 }
@@ -239,7 +240,7 @@ async function handleNote(request, response, client, intakeId) {
 
 async function handleIntakeDetail(request, response, client, intakeId) {
   const session = await requireStaff(request, response, client); if (!session) return;
-  const detail = await getAdminIntake(client, intakeId);
+  const detail = await getAdminIntake(client, intakeId, { includeFullContact: session.role === 'admin' });
   if (!detail) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
   sendJson(response, 200, detail);
 }

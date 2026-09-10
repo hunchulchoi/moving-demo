@@ -263,6 +263,12 @@ integration("lets an operator manage intake consultation details", async (t) => 
   assert.equal(body.notes[0].body, "상담 메모");
 });
 
+integration("masks intake contact data for operators and reveals it only to administrators", async (t) => {
+  const { base, client } = await withServer(t); const {rows:staff}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('privacy-operator@test','hash','operator'),('privacy-admin@test','hash','admin') RETURNING id,role"); const operator=staff.find((row)=>row.role==='operator'); const admin=staff.find((row)=>row.role==='admin'); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('개인정보 고객','01055556666') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'consulting','INT-PRIVACY',false) RETURNING id",[customer.id]);
+  const operatorCookie=`session=${await createSession(client,operator.id)}`; const list=await fetch(`${base}/api/v1/admin/intakes`,{headers:{cookie:operatorCookie}}); const operatorDetail=await fetch(`${base}/api/v1/admin/intakes/${intake.id}`,{headers:{cookie:operatorCookie}}); const adminDetail=await fetch(`${base}/api/v1/admin/intakes/${intake.id}`,{headers:{cookie:`session=${await createSession(client,admin.id)}`}});
+  assert.equal((await list.json()).items[0].customer.phone,'010****6666'); assert.equal((await operatorDetail.json()).customer.phone,'010****6666'); assert.equal((await adminDetail.json()).customer.phone,'01055556666');
+});
+
 integration("lets an operator create an accepted estimate and its booking", async (t) => {
   const { base, client } = await withServer(t);
   const { rows: [operator] } = await client.query("INSERT INTO staff_account (email, password_hash, role) VALUES ('estimate-http@example.test', 'hash', 'operator') RETURNING id");
