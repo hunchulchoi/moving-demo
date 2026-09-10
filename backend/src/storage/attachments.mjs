@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
 
 export async function createAttachment(client, input, { bucket }) {
+  const fields = {};
+  if (!['customer_review', 'field_report', 'measurement'].includes(input?.purpose)) fields.purpose = 'invalid';
+  if (typeof input?.contentType !== 'string' || !input.contentType.trim()) fields.contentType = 'required';
+  if (!Number.isInteger(input?.byteSize) || input.byteSize <= 0) fields.byteSize = 'invalid';
+  if (typeof input?.checksumSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(input.checksumSha256)) fields.checksumSha256 = 'invalid';
+  if (Object.keys(fields).length) { const error = new Error('invalid attachment input'); error.code = 'validation_error'; error.fields = fields; throw error; }
   const objectKey = `attachments/${randomBytes(24).toString("base64url")}`;
   const { rows: [attachment] } = await client.query(
     `INSERT INTO attachment (

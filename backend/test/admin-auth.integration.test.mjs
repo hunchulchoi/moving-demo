@@ -212,6 +212,15 @@ integration("issues a private upload URL for an intake field attachment", async 
   assert.equal(JSON.stringify(body).includes("objectKey"), false);
 });
 
+integration("rejects malformed intake attachment metadata with 422", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [operator] } = await client.query("INSERT INTO staff_account (email, password_hash, role) VALUES ('field-invalid@example.test', 'hash', 'operator') RETURNING id");
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('현장 오류', '01056565656') RETURNING id");
+  const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'consulting', 'INT-UPLOAD-INVALID', false) RETURNING id", [customer.id]);
+  const response = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/attachments`, { method: "POST", headers: { cookie: `session=${await createSession(client, operator.id)}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "unknown", contentType: "", byteSize: 0, checksumSha256: "bad" }) });
+  assert.equal(response.status, 422);
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");
