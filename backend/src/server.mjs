@@ -87,6 +87,17 @@ async function handleCustomerOAuthLogout(request, response, client) {
   response.end();
 }
 
+async function handleAdminWeather(request, response, client, url, weatherClient) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  if (!weatherClient) { sendJson(response, 503, { error: { code: "weather_unavailable" } }); return; }
+  try {
+    const conditions = await weatherClient.getConditions({ nx: Number(url.searchParams.get("nx")), ny: Number(url.searchParams.get("ny")), baseDate: url.searchParams.get("baseDate"), baseTime: url.searchParams.get("baseTime"), warningRegion: url.searchParams.get("warningRegion") });
+    sendJson(response, 200, conditions, { "cache-control": "no-store" });
+  } catch (error) {
+    sendJson(response, error.code === "weather_validation_error" ? 422 : 502, { error: { code: error.code === "weather_validation_error" ? error.code : "weather_unavailable" } });
+  }
+}
+
 async function readJson(request) {
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
@@ -458,7 +469,7 @@ async function handleAdminReviewList(request, response, client, url) {
   sendJson(response, 200, await listAdminReviews(client, { status: url.searchParams.get("status") ?? undefined, query: url.searchParams.get("query") ?? undefined, minRating: numberParam("minRating"), maxRating: numberParam("maxRating"), from: url.searchParams.get("from") ?? undefined, to: url.searchParams.get("to") ?? undefined }));
 }
 
-export function createServer({ client, attachmentStorage, logger, kakaoOAuth, kakaoSuccessRedirectUrl } = {}) {
+export function createServer({ client, attachmentStorage, logger, kakaoOAuth, kakaoSuccessRedirectUrl, weatherClient } = {}) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const suppliedRequestId = request.headers["x-request-id"];
@@ -474,6 +485,7 @@ export function createServer({ client, attachmentStorage, logger, kakaoOAuth, ka
     if (request.method === "GET" && url.pathname === "/api/v1/auth/kakao/callback") { handleKakaoLoginCallback(request, response, client, url, kakaoOAuth, kakaoSuccessRedirectUrl); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/public/auth/session") { handleCustomerOAuthSession(request, response, client).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "DELETE" && url.pathname === "/api/v1/public/auth/session") { handleCustomerOAuthLogout(request, response, client).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "GET" && url.pathname === "/api/v1/admin/weather") { handleAdminWeather(request, response, client, url, weatherClient); return; }
     if (request.method === "GET" && url.pathname === "/ready") {
       Promise.all([client.query('SELECT 1'), attachmentStorage?.checkReady?.()]).then(() => sendJson(response, 200, { status: 'ready' })).catch(() => sendJson(response, 503, { status: 'unavailable' }));
       return;
