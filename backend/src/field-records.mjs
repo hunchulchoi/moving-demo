@@ -21,6 +21,16 @@ export async function addFieldMeasurement(client, fieldRecordId, input, { actorS
   }catch(error){await client.query('ROLLBACK');throw error;}
 }
 
+export async function deleteFieldMeasurement(client, fieldRecordId, measurementId, input, { actorStaffAccountId }) {
+  if (!Number.isInteger(input?.expectedVersion) || input.expectedVersion < 0) throw invalid();
+  await client.query('BEGIN');
+  try {
+    const record=await client.query('SELECT version,status FROM field_record WHERE id=$1 FOR UPDATE',[fieldRecordId]); if(!record.rowCount){const error=new Error('not found');error.code='not_found';throw error;} if(record.rows[0].status!=='draft'){const error=new Error('not editable');error.code='not_editable';throw error;} if(record.rows[0].version!==input.expectedVersion){const error=new Error('version conflict');error.code='version_conflict';throw error;}
+    const deleted=await client.query('DELETE FROM field_measurement WHERE id=$1 AND field_record_id=$2 RETURNING id',[measurementId,fieldRecordId]); if(!deleted.rowCount){const error=new Error('not found');error.code='not_found';throw error;}
+    const {rows:[updated]}=await client.query('UPDATE field_record SET version=version+1,updated_at=now() WHERE id=$1 RETURNING version',[fieldRecordId]); await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id,after_data) VALUES ($1,'field_record.measurement_deleted','field_record',$2,$3)",[actorStaffAccountId,fieldRecordId,{measurementId}]); await client.query('COMMIT'); return {version:updated.version};
+  } catch(error){await client.query('ROLLBACK');throw error;}
+}
+
 export async function listFieldWork(client, { date, teamId, assigneeId } = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || (teamId !== undefined && !validId(teamId)) || (assigneeId !== undefined && !validId(assigneeId))) throw invalid();
   const result = await client.query(`WITH boundary AS (SELECT ($1::date::timestamp AT TIME ZONE 'Asia/Seoul') AS starts_at,(($1::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul') AS ends_at) SELECT b.id AS booking_id,i.intake_number,i.origin_summary,t.name AS team_name,b.status,fr.status AS field_record_status FROM booking b JOIN estimate e ON e.id=b.estimate_id JOIN intake i ON i.id=e.intake_id JOIN booking_assignment ba ON ba.booking_id=b.id JOIN team t ON t.id=ba.team_id LEFT JOIN field_record fr ON fr.booking_id=b.id CROSS JOIN boundary d WHERE i.is_demo=false AND b.status IN ('scheduled','assigned','in_progress') AND b.starts_at >= d.starts_at AND b.starts_at < d.ends_at AND ($2::bigint IS NULL OR t.id=$2) AND ($3::bigint IS NULL OR i.assigned_staff_account_id=$3) ORDER BY b.starts_at,b.id`,[date,teamId??null,assigneeId??null]);
