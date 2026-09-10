@@ -342,13 +342,13 @@ async function handlePublicReviewAttachmentContent(response, client, reviewId, a
 async function handlePublicReviewList(response, client, url) {
   const rawHasPhoto = url.searchParams.get("hasPhoto");
   if (rawHasPhoto !== null && !["true", "false"].includes(rawHasPhoto)) { const error = new Error("invalid photo filter"); error.code = "validation_error"; throw error; }
-  sendJson(response, 200, await listPublicReviews(client, { moveType: url.searchParams.get("moveType") ?? undefined, hasPhoto: rawHasPhoto === null ? undefined : rawHasPhoto === "true" }));
+  sendJson(response, 200, await listPublicReviews(client, { moveType: url.searchParams.get("moveType") ?? undefined, hasPhoto: rawHasPhoto === null ? undefined : rawHasPhoto === "true" }), { "cache-control": "no-store" });
 }
 
 async function handlePublicReviewDetail(response, client, reviewId) {
   const review = await getPublicReviewDetail(client, reviewId);
   if (!review) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
-  sendJson(response, 200, review);
+  sendJson(response, 200, review, { "cache-control": "no-store" });
 }
 
 async function handleAdminReviewStatus(request, response, client, reviewId) {
@@ -573,7 +573,7 @@ export function createServer({ client, attachmentStorage, logger } = {}) {
     if (request.method === "GET" && publicReviewAttachmentContentMatch) { handlePublicReviewAttachmentContent(response, client, Number(publicReviewAttachmentContentMatch[1]), Number(publicReviewAttachmentContentMatch[2]), attachmentStorage).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const publicReviewAttachmentMatch = url.pathname.match(/^\/api\/v1\/public\/reviews\/(\d+)\/attachments\/(\d+)$/);
     if (request.method === "GET" && publicReviewAttachmentMatch) { handlePublicReviewAttachmentDownload(response, client, Number(publicReviewAttachmentMatch[1]), Number(publicReviewAttachmentMatch[2]), attachmentStorage).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
-    if (request.method === "GET" && url.pathname === "/api/v1/public/reviews/featured") { getFeaturedReviews(client).then((reviews) => sendJson(response, 200, reviews)).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "GET" && url.pathname === "/api/v1/public/reviews/featured") { getFeaturedReviews(client).then((reviews) => sendJson(response, 200, reviews, { "cache-control": "no-store" })).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const publicReviewDetailMatch = url.pathname.match(/^\/api\/v1\/public\/reviews\/(\d+)$/);
     if (request.method === "GET" && publicReviewDetailMatch) { handlePublicReviewDetail(response, client, Number(publicReviewDetailMatch[1])).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/public/reviews") { handlePublicReviewList(response, client, url).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
