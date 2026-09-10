@@ -101,3 +101,27 @@ integration("creates an HttpOnly session only for valid staff credentials", asyn
   assert.equal(JSON.stringify(body).includes("password"), false);
   assert.equal(failure.status, 401);
 });
+
+integration("invalidates the current session on logout", async (t) => {
+  const { base, client } = await withServer(t);
+  const passwordHash = await hashPassword("correct horse battery staple");
+  await client.query(
+    "INSERT INTO staff_account (email, password_hash, role) VALUES ($1, $2, $3)",
+    ["logout@example.test", passwordHash, "admin"],
+  );
+  const login = await fetch(`${base}/api/v1/admin/sessions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "logout@example.test", password: "correct horse battery staple" }),
+  });
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+
+  const logout = await fetch(`${base}/api/v1/admin/sessions`, {
+    method: "DELETE",
+    headers: { cookie },
+  });
+  const afterLogout = await fetch(`${base}/api/v1/admin/staff`, { headers: { cookie } });
+
+  assert.equal(logout.status, 204);
+  assert.equal(afterLogout.status, 401);
+});

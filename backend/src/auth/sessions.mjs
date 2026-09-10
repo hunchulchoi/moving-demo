@@ -33,6 +33,17 @@ export async function findActiveSession(client, token, { now = new Date() } = {}
   return { staffAccountId: rows[0].staff_account_id, role: rows[0].role };
 }
 
+export async function invalidateSession(client, token, { now = new Date() } = {}) {
+  if (!token) return;
+  await client.query(
+    `UPDATE staff_session
+        SET invalidated_at = $2
+      WHERE token_hash = $1
+        AND invalidated_at IS NULL`,
+    [hashToken(token), now],
+  );
+}
+
 export async function disableStaffAccount(client, staffAccountId, { now = new Date() } = {}) {
   await client.query("BEGIN");
   try {

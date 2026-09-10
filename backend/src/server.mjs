@@ -1,6 +1,6 @@
 import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
-import { createSession, findActiveSession } from "./auth/sessions.mjs";
+import { createSession, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -53,6 +53,14 @@ async function handleLogin(request, response, client) {
   });
 }
 
+async function handleLogout(request, response, client) {
+  await invalidateSession(client, sessionToken(request.headers.cookie));
+  response.writeHead(204, {
+    "set-cookie": "session=; HttpOnly; SameSite=Strict; Path=/api/v1/admin; Max-Age=0",
+  });
+  response.end();
+}
+
 async function handleStaffList(request, response, client) {
   const session = await findActiveSession(client, sessionToken(request.headers.cookie));
   if (!session) {
@@ -82,6 +90,12 @@ export function createServer({ client }) {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     if (request.method === "POST" && url.pathname === "/api/v1/admin/sessions") {
       handleLogin(request, response, client).catch(() => {
+        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      });
+      return;
+    }
+    if (request.method === "DELETE" && url.pathname === "/api/v1/admin/sessions") {
+      handleLogout(request, response, client).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
       });
       return;
