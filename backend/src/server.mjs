@@ -15,7 +15,7 @@ import { createCompletionReport, getCompletionReport, resolveCompletionFollowUp,
 import { listAuditEvents } from "./audit-events.mjs";
 import { canConfirmReviewAttachmentUpload, createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviewConfiguration, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
-import { createCustomerOAuthSession, findCustomerOAuthSession, invalidateCustomerOAuthSession, upsertKakaoIdentity } from "./auth/customer-oauth-sessions.mjs";
+import { createCustomerOAuthSession, findCustomerOAuthSession, invalidateCustomerOAuthSession, linkCustomerOAuthIdentity, upsertKakaoIdentity } from "./auth/customer-oauth-sessions.mjs";
 import { shortTermBaseAt, toKmaGrid } from "./weather/kma-client.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -86,6 +86,13 @@ async function handleCustomerOAuthLogout(request, response, client) {
   await invalidateCustomerOAuthSession(client, cookieValue(request.headers.cookie, "customer_session"));
   response.writeHead(204, { "set-cookie": "customer_session=; HttpOnly; SameSite=Lax; Path=/api/v1; Max-Age=0", "cache-control": "no-store" });
   response.end();
+}
+
+async function handleCustomerOAuthLink(request, response, client) {
+  const identity = await findCustomerOAuthSession(client, cookieValue(request.headers.cookie, "customer_session"));
+  if (!identity) { sendJson(response, 401, { error: { code: "unauthenticated" } }, { "cache-control": "no-store" }); return; }
+  try { sendJson(response, 200, await linkCustomerOAuthIdentity(client, identity.id, (await readJson(request)).phone), { "cache-control": "no-store" }); }
+  catch (error) { sendJson(response, error.code === "customer_not_found" ? 404 : error.code === "customer_already_linked" ? 409 : 422, { error: { code: error.code ?? "validation_error" } }, { "cache-control": "no-store" }); }
 }
 
 async function handleAdminWeather(request, response, client, url, weatherClient) {
@@ -489,6 +496,7 @@ export function createServer({ client, attachmentStorage, logger, kakaoOAuth, ka
     if (request.method === "GET" && url.pathname === "/api/v1/auth/kakao/callback") { handleKakaoLoginCallback(request, response, client, url, kakaoOAuth, kakaoSuccessRedirectUrl); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/public/auth/session") { handleCustomerOAuthSession(request, response, client).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "DELETE" && url.pathname === "/api/v1/public/auth/session") { handleCustomerOAuthLogout(request, response, client).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "POST" && url.pathname === "/api/v1/public/auth/customer-link") { handleCustomerOAuthLink(request, response, client).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/admin/weather") { handleAdminWeather(request, response, client, url, weatherClient); return; }
     if (request.method === "GET" && url.pathname === "/ready") {
       Promise.all([client.query('SELECT 1'), attachmentStorage?.checkReady?.()]).then(() => sendJson(response, 200, { status: 'ready' })).catch(() => sendJson(response, 503, { status: 'unavailable' }));

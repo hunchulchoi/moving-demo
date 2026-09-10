@@ -40,3 +40,18 @@ export async function invalidateCustomerOAuthSession(client, token, { now = new 
   if (!token) return;
   await client.query("UPDATE customer_oauth_session SET invalidated_at = $2 WHERE token_hash = $1 AND invalidated_at IS NULL", [hashToken(token), now]);
 }
+
+export async function linkCustomerOAuthIdentity(client, identityId, phone) {
+  if (typeof phone !== "string" || !/^\d{9,15}$/.test(phone)) { const error = new Error("validation_error"); error.code = "validation_error"; throw error; }
+  await client.query("BEGIN");
+  try {
+    const { rows: [identity] } = await client.query("SELECT customer_id FROM customer_oauth_identity WHERE id = $1 FOR UPDATE", [identityId]);
+    if (!identity) { const error = new Error("unauthenticated"); error.code = "unauthenticated"; throw error; }
+    if (identity.customer_id) { const error = new Error("customer_already_linked"); error.code = "customer_already_linked"; throw error; }
+    const { rows: [customer] } = await client.query("SELECT id FROM customer WHERE phone = $1 ORDER BY id LIMIT 1 FOR UPDATE", [phone]);
+    if (!customer) { const error = new Error("customer_not_found"); error.code = "customer_not_found"; throw error; }
+    await client.query("UPDATE customer_oauth_identity SET customer_id = $2, updated_at = now() WHERE id = $1", [identityId, customer.id]);
+    await client.query("COMMIT");
+    return { customerLinked: true };
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+}

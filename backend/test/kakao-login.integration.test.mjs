@@ -27,4 +27,10 @@ integration("creates a customer OAuth session only after a valid Kakao callback 
   assert.equal(callback.headers.get("location"), "/?kakao=success"); const cookies = callback.headers.getSetCookie(); const sessionCookie = cookies.find((value) => value.startsWith("customer_session=")).split(";")[0];
   const session = await fetch(`${base}/api/v1/public/auth/session`, { headers: { cookie: sessionCookie } });
   assert.deepEqual(await session.json(), { provider: "kakao", nickname: "고객", customerLinked: false });
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('기존 고객', '01012345678') RETURNING id");
+  const link = await fetch(`${base}/api/v1/public/auth/customer-link`, { method: "POST", headers: { cookie: sessionCookie, "content-type": "application/json" }, body: JSON.stringify({ phone: "01012345678" }) });
+  assert.deepEqual(await link.json(), { customerLinked: true });
+  const linked = await fetch(`${base}/api/v1/public/auth/session`, { headers: { cookie: sessionCookie } });
+  assert.deepEqual(await linked.json(), { provider: "kakao", nickname: "고객", customerLinked: true });
+  assert.equal((await client.query("SELECT customer_id FROM customer_oauth_identity")).rows[0].customer_id, customer.id);
 });
