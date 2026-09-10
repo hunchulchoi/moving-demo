@@ -57,5 +57,6 @@ integration("applies the foundation migration once inside an isolated schema", a
     { filename: "015_field_records.sql" },
     { filename: "016_completion_reports.sql" },
     { filename: "017_completion_report_attachments.sql" },
+    { filename: "018_completion_report_revisions.sql" },
   ]);
 });
