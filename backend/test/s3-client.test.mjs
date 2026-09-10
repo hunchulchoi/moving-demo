@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDownloadUrl, createS3Client, createUploadUrl, headPrivateObject } from "../src/storage/s3-client.mjs";
+import { createDownloadUrl, createS3Client, createUploadUrl, getPrivateObject, headPrivateObject, putPrivateObject } from "../src/storage/s3-client.mjs";
 
 test("creates a path-style PUT URL bound to the server-generated object key", async () => {
   const client = createS3Client({
@@ -33,4 +33,11 @@ test("creates a path-style GET URL bound to a private object key", async () => {
 test("checks a private object before marking an upload complete", async () => {
   let input; const object = await headPrivateObject({ send: async (command) => { input = command.input; return { ContentLength: 10 }; } }, { bucket: 'moving-private', objectKey: 'attachments/opaque-key' });
   assert.deepEqual(input, { Bucket: 'moving-private', Key: 'attachments/opaque-key' }); assert.equal(object.ContentLength, 10);
+});
+
+test("downloads and replaces private objects during image processing", async () => {
+  const commands = []; const client = { send: async (command) => { commands.push(command.input); return commands.length === 1 ? { Body: { transformToByteArray: async () => Uint8Array.from([1, 2, 3]) } } : {}; } };
+  const body = await getPrivateObject(client, { bucket: 'moving-private', objectKey: 'attachments/original' });
+  await putPrivateObject(client, { bucket: 'moving-private', objectKey: 'thumbnails/1', body: Buffer.from([4]), contentType: 'image/jpeg' });
+  assert.deepEqual(body, Buffer.from([1, 2, 3])); assert.deepEqual(commands, [{ Bucket: 'moving-private', Key: 'attachments/original' }, { Bucket: 'moving-private', Key: 'thumbnails/1', Body: Buffer.from([4]), ContentType: 'image/jpeg' }]);
 });

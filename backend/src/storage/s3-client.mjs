@@ -23,3 +23,16 @@ export function createDownloadUrl(client, { bucket, objectKey, expiresIn }) {
 }
 
 export function headPrivateObject(client, { bucket, objectKey }) { return client.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey })); }
+
+export async function getPrivateObject(client, { bucket, objectKey }) {
+  const { Body } = await client.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey }));
+  if (!Body) throw new Error("object body missing");
+  if (typeof Body.transformToByteArray === "function") return Buffer.from(await Body.transformToByteArray());
+  const chunks = [];
+  for await (const chunk of Body) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+export function putPrivateObject(client, { bucket, objectKey, body, contentType }) {
+  return client.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: body, ContentType: contentType }));
+}

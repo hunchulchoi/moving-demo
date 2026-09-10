@@ -48,7 +48,7 @@ export async function createAttachment(client, input, { bucket }) {
   };
 }
 
-export async function confirmAttachmentUpload(client, attachmentId, { verifyUpload }) {
+export async function confirmAttachmentUpload(client, attachmentId, { verifyUpload, downloadObject, putObject, processImage }) {
   const { rows: [attachment] } = await client.query(
     `SELECT id, object_key, content_type, byte_size, uploaded_at
        FROM attachment
@@ -63,7 +63,14 @@ export async function confirmAttachmentUpload(client, attachmentId, { verifyUplo
   if (Number(object?.ContentLength) !== Number(attachment.byte_size) || object?.ContentType?.split(';', 1)[0] !== attachment.content_type) {
     const error = new Error('upload incomplete'); error.code = 'upload_incomplete'; throw error;
   }
-  await client.query('UPDATE attachment SET uploaded_at=now() WHERE id=$1 AND uploaded_at IS NULL', [attachment.id]);
+  let source;
+  try { source = await downloadObject({ objectKey: attachment.object_key }); }
+  catch { const error = new Error('upload incomplete'); error.code = 'upload_incomplete'; throw error; }
+  const processed = await processImage(source, { contentType: attachment.content_type });
+  const thumbnailObjectKey = `thumbnails/${attachment.id}`;
+  await putObject({ objectKey: attachment.object_key, body: processed.image, contentType: attachment.content_type });
+  await putObject({ objectKey: thumbnailObjectKey, body: processed.thumbnail, contentType: attachment.content_type });
+  await client.query('UPDATE attachment SET byte_size=$2,thumbnail_object_key=$3,uploaded_at=now(),processed_at=now() WHERE id=$1 AND uploaded_at IS NULL', [attachment.id, processed.image.byteLength, thumbnailObjectKey]);
 }
 
 export function toPublicAttachment(attachment) {
