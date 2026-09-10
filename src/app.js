@@ -100,6 +100,56 @@ if (dateInput) {
 
 const sizeFollow = form.querySelector('[data-follow="moveSize"]');
 const dateFollow = form.querySelector('[data-follow="moveDate"]');
+const chatThread = document.querySelector("#chat-thread");
+const typeChoices = form.querySelector('[aria-label="이사 유형"]');
+const sizeChoices = form.querySelector('[aria-label="짐 규모"]');
+const dateChoices = form.querySelector('[aria-label="일정 선택"]');
+
+const appendChat = (role, text) => {
+  if (!chatThread || !text) return;
+  const row = document.createElement("div");
+  row.className = role === "user" ? "chat-row-user" : "chat-row-bot";
+  if (role === "user") {
+    const bubble = document.createElement("p");
+    bubble.className = "user-bubble";
+    bubble.textContent = text;
+    row.append(bubble);
+  } else {
+    const mascot = document.createElement("img");
+    mascot.className = "chat-mascot";
+    mascot.src = "mascot-ongim.png";
+    mascot.alt = "";
+    const bubble = document.createElement("p");
+    bubble.className = "bot-bubble";
+    bubble.textContent = text;
+    row.append(mascot, bubble);
+  }
+  chatThread.append(row);
+};
+
+const syncChatThread = () => {
+  if (!chatThread) return;
+  chatThread.replaceChildren();
+  appendChat("bot", "어떤 이사를 준비하세요?");
+  if (form.elements.moveType.value) {
+    appendChat("user", form.elements.moveType.value);
+    appendChat("bot", "짐은 어느 정도예요?");
+  }
+  if (form.elements.moveSize.value) appendChat("user", form.elements.moveSize.value);
+  if (current >= 1) appendChat("bot", "출발지와 도착지를 알려주세요. 주소 검색으로 고르면 됩니다.");
+  const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ");
+  const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ");
+  if (current >= 2 && originText && destText) appendChat("user", `${originText} → ${destText}`);
+  if (current >= 2) appendChat("bot", "이사는 언제로 보고 계세요?");
+  if (current >= 3 && dateUnknown.checked) appendChat("user", "아직 미정이에요");
+  else if (current >= 3 && dateInput.value) appendChat("user", formatDateWithDay(dateInput.value));
+  if (current >= 3) appendChat("bot", "상담을 위해 이름과 연락처만 남겨주세요.");
+  if (current >= 4 && form.elements.name.value) {
+    appendChat("user", `${form.elements.name.value} 님, 연락처를 남겼어요.`);
+    appendChat("bot", "견적 신청이 정상 접수되었습니다! 담당 매니저가 조건을 확인한 뒤 빠르게 연락드릴게요.");
+  }
+  chatThread.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
 
 const syncChoiceButtons = () => {
   form.querySelectorAll("[data-choice]").forEach((button) => {
@@ -114,8 +164,12 @@ const syncChoiceButtons = () => {
     }
     button.setAttribute("aria-pressed", pressed ? "true" : "false");
   });
-  if (sizeFollow) sizeFollow.hidden = !form.elements.moveType.value;
+  if (typeChoices) typeChoices.hidden = Boolean(form.elements.moveType.value);
+  if (sizeFollow) sizeFollow.hidden = !form.elements.moveType.value || Boolean(form.elements.moveSize.value);
+  if (sizeChoices) sizeChoices.hidden = Boolean(form.elements.moveSize.value);
+  if (dateChoices) dateChoices.hidden = datePromptAnswered;
   if (dateFollow) dateFollow.hidden = !datePromptAnswered || dateUnknown.checked;
+  syncChatThread();
 };
 
 const applyChoice = (button) => {
@@ -417,9 +471,11 @@ form.addEventListener("click", async (event) => {
         return;
       }
       transitionLocked = true;
-      current += 1;
-      render({ focusStep: true });
-      queueMicrotask(() => { transitionLocked = false; });
+      window.setTimeout(() => {
+        current += 1;
+        render({ focusStep: true });
+        transitionLocked = false;
+      }, 280);
     }
     return;
   }

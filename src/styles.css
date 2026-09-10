@@ -336,30 +336,56 @@ p {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
-.chat-layout {
+.chat-thread { display: grid; gap: 10px; margin: 0 0 16px; }
+.chat-row-bot {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 8px;
+  align-items: flex-end;
+  justify-items: start;
+}
+.chat-row-user {
+  display: flex;
+  justify-content: flex-end;
 }
 .chat-mascot {
-  width: 72px;
-  height: 72px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
   filter: drop-shadow(0 8px 12px rgb(24 43 73 / 0.16));
 }
+.chat-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.chat-layout > .chat-mascot,
+.chat-body > .bot-bubble { display: none; }
 .chat-body { display: grid; gap: 12px; }
 .bot-bubble {
-  max-width: 36rem;
+  max-width: min(36rem, 78%);
   margin: 0;
-  padding: 12px 14px;
+  padding: 10px 14px;
   border-radius: 4px 16px 16px 16px;
   background: #fff;
   color: #182b49;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 700;
   line-height: 1.45;
   box-shadow: 0 8px 18px rgb(24 43 73 / 0.06);
+}
+.user-bubble {
+  max-width: min(36rem, 78%);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: #fee500;
+  color: #191919;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.45;
+  box-shadow: 0 6px 14px rgb(24 43 73 / 0.08);
 }
 .choice-row {
   display: flex;
@@ -1024,7 +1050,9 @@ body.modal-open {
   .cases, .policy { border-radius: 0; max-width: none; }
   .policy { margin-top: 16px; }
   .estimate-shell { border-radius: 16px 16px 0 0; padding-top: 24px; padding-bottom: 28px; }
-  .chat-layout { grid-template-columns: 56px minmax(0, 1fr); gap: 8px; }
+  .chat-layout { grid-template-columns: 1fr; gap: 8px; }
+  .chat-row-bot { grid-template-columns: 40px minmax(0, 1fr); }
+  .chat-mascot { width: 40px; height: 40px; }
   .estimate-toolbar { flex-wrap: wrap; }
   .estimate-stepper { min-width: 0; width: 100%; }
   .estimate-stepper li { font-size: 0.7rem; }
