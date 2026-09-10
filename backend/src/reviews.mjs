@@ -33,3 +33,13 @@ export async function listPublicReviews(client) {
   );
   return reviews.rows.map((review) => ({ rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }));
 }
+export async function updateReviewStatus(client, reviewId, input, { actorStaffAccountId }) {
+  if (!['published', 'blinded'].includes(input?.status) || typeof input?.reason !== 'string' || !input.reason.trim()) { const error = new Error('invalid review status'); error.code = 'validation_error'; throw error; }
+  await client.query("BEGIN");
+  try {
+    const actor=await client.query("SELECT id FROM staff_account WHERE id=$1 AND role='admin' AND is_active=true",[actorStaffAccountId]); if(!actor.rowCount){const error=new Error('forbidden');error.code='forbidden';throw error;}
+    const review=await client.query("SELECT status, consented_for_publication FROM review WHERE id=$1 FOR UPDATE",[reviewId]); if(!review.rowCount){const error=new Error('not found');error.code='not_found';throw error;}
+    if(input.status==='published'&&!review.rows[0].consented_for_publication){const error=new Error('consent required');error.code='consent_required';throw error;}
+    await client.query("UPDATE review SET status=$2, updated_at=now() WHERE id=$1",[reviewId,input.status]); await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id,reason,before_data,after_data) VALUES ($1,'review.status_changed','review',$2,$3,$4,$5)",[actorStaffAccountId,reviewId,input.reason.trim(),{status:review.rows[0].status},{status:input.status}]); await client.query("COMMIT");
+  } catch(error){await client.query("ROLLBACK");throw error;}
+}
