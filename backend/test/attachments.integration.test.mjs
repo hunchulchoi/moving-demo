@@ -63,3 +63,8 @@ integration("allows private field attachments to be linked to an intake", async 
   assert.deepEqual(stored.rows, [{ entity_type: "intake", entity_id: intake.id, purpose: "measurement" }]);
   assert.match(attachment.objectKey, /^attachments\//);
 });
+
+integration("rejects a non-image object claimed as a customer review photo", async (t) => {
+  const schema = `backend_test_${randomUUID().replaceAll("-", "")}`; const client = new pg.Client({ connectionString: databaseUrl }); await client.connect(); await client.query(`CREATE SCHEMA "${schema}"`); await client.query(`SET search_path TO "${schema}"`); await runMigrations(client); t.after(async () => { await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await client.end(); });
+  await assert.rejects(createAttachment(client, { entityType: 'review', entityId: 1, purpose: 'customer_review', contentType: 'application/pdf', byteSize: 1, checksumSha256: 'c'.repeat(64) }, { bucket: 'moving-private' }), (error) => error.code === 'validation_error' && error.fields.contentType === 'invalid');
+});
