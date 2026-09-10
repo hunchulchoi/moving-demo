@@ -49,5 +49,6 @@ integration("applies the foundation migration once inside an isolated schema", a
     { filename: "007_consultation_notes.sql" },
     { filename: "008_estimate_versions.sql" },
     { filename: "009_intake_attachments.sql" },
+    { filename: "010_review_tokens.sql" },
   ]);
 });

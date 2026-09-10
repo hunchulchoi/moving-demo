@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+import { issueReviewToken, resolveReviewToken, revokeReviewToken } from "../src/reviews.mjs";
+import { runMigrations } from "../src/migrate.mjs";
+const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
+const line = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env"), "utf8").split(/\r?\n/).find((v) => v.startsWith("DATABASE_URL="));
+const databaseUrl = process.env.TEST_DATABASE_URL || line?.slice(13).replace(/^"|"$/g, "");
+integration("issues an opaque token only for a completed booking and rejects it after revocation", async (t) => {
+  const schema=`backend_test_${randomUUID().replaceAll("-","")}`; const client=new pg.Client({connectionString:databaseUrl}); await client.connect(); await client.query(`CREATE SCHEMA "${schema}"`); await client.query(`SET search_path TO "${schema}"`); await runMigrations(client); t.after(async()=>{await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await client.end();});
+  const {rows:[customer]}=await client.query("INSERT INTO customer (full_name, phone) VALUES ('후기 고객','01012341234') RETURNING id");
+  const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'completed','INT-REV-1',false) RETURNING id",[customer.id]);
+  const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1000) RETURNING id",[intake.id]);
+  const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]);
+  const token=await issueReviewToken(client,booking.id,{actorStaffAccountId:null});
+  assert.equal((await resolveReviewToken(client,token)).bookingId,booking.id);
+  await revokeReviewToken(client,token);
+  assert.equal(await resolveReviewToken(client,token),null);
+});
