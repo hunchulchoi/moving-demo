@@ -25,3 +25,20 @@ export async function createBookingFromEstimate(client, estimateId, input, { act
     await client.query("COMMIT"); return { id: result.rows[0].id, status: result.rows[0].status };
   } catch (error) { await client.query("ROLLBACK"); if (error.code === "23505") error.code = "booking_exists"; throw error; }
 }
+
+export async function listEstimateVersions(client, intakeId) {
+  const estimates = await client.query(
+    `SELECT id, version, status, amount_krw, is_mock, work_conditions, created_at
+       FROM estimate WHERE intake_id = $1 ORDER BY version DESC`,
+    [intakeId],
+  );
+  return estimates.rows.map((estimate) => ({
+    id: estimate.id,
+    version: estimate.version,
+    status: estimate.status,
+    amountKrw: estimate.amount_krw,
+    isMock: estimate.is_mock,
+    workConditions: estimate.work_conditions,
+    createdAt: estimate.created_at.toISOString(),
+  }));
+}
