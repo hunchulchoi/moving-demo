@@ -44,7 +44,11 @@ export async function invalidateSession(client, token, { now = new Date() } = {}
   );
 }
 
-export async function disableStaffAccount(client, staffAccountId, { now = new Date() } = {}) {
+export async function disableStaffAccount(client, staffAccountId, {
+  now = new Date(),
+  actorStaffAccountId = null,
+  reason = null,
+} = {}) {
   await client.query("BEGIN");
   try {
     await client.query(
@@ -58,6 +62,14 @@ export async function disableStaffAccount(client, staffAccountId, { now = new Da
           AND invalidated_at IS NULL`,
       [staffAccountId, now],
     );
+    if (actorStaffAccountId) {
+      await client.query(
+        `INSERT INTO audit_event (
+          actor_staff_account_id, action, entity_type, entity_id, reason, before_data, after_data
+        ) VALUES ($1, 'staff.disabled', 'staff_account', $2, $3, $4, $5)`,
+        [actorStaffAccountId, staffAccountId, reason, { isActive: true }, { isActive: false }],
+      );
+    }
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

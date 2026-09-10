@@ -1,6 +1,6 @@
 import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
-import { createSession, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
+import { createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -61,6 +61,29 @@ async function handleLogout(request, response, client) {
   response.end();
 }
 
+async function handleStaffDeactivate(request, response, client, staffAccountId) {
+  const session = await findActiveSession(client, sessionToken(request.headers.cookie));
+  if (!session) {
+    sendJson(response, 401, { error: { code: "unauthenticated" } });
+    return;
+  }
+  if (session.role !== "admin") {
+    sendJson(response, 403, { error: { code: "forbidden" } });
+    return;
+  }
+  const body = await readJson(request);
+  if (typeof body.reason !== "string" || !body.reason.trim()) {
+    sendJson(response, 422, { error: { code: "validation_error", fields: { reason: "required" } } });
+    return;
+  }
+  await disableStaffAccount(client, staffAccountId, {
+    actorStaffAccountId: session.staffAccountId,
+    reason: body.reason.trim(),
+  });
+  response.writeHead(204);
+  response.end();
+}
+
 async function handleStaffList(request, response, client) {
   const session = await findActiveSession(client, sessionToken(request.headers.cookie));
   if (!session) {
@@ -96,6 +119,13 @@ export function createServer({ client }) {
     }
     if (request.method === "DELETE" && url.pathname === "/api/v1/admin/sessions") {
       handleLogout(request, response, client).catch(() => {
+        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      });
+      return;
+    }
+    const deactivateMatch = url.pathname.match(/^\/api\/v1\/admin\/staff\/(\d+)\/deactivate$/);
+    if (request.method === "PATCH" && deactivateMatch) {
+      handleStaffDeactivate(request, response, client, Number(deactivateMatch[1])).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
       });
       return;

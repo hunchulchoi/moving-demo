@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { hashPassword } from "../src/auth/passwords.mjs";
-import { createSession } from "../src/auth/sessions.mjs";
+import { createSession, findActiveSession } from "../src/auth/sessions.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 import { createServer } from "../src/server.mjs";
 
@@ -124,4 +124,36 @@ integration("invalidates the current session on logout", async (t) => {
 
   assert.equal(logout.status, 204);
   assert.equal(afterLogout.status, 401);
+});
+
+integration("lets an administrator disable a staff account with an audit record", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows } = await client.query(
+    `INSERT INTO staff_account (email, password_hash, role)
+     VALUES ($1, $2, $3), ($4, $5, $6)
+     RETURNING id, role`,
+    ["admin-disable@example.test", "hash", "admin", "target@example.test", "hash", "operator"],
+  );
+  const admin = rows.find((staff) => staff.role === "admin");
+  const target = rows.find((staff) => staff.role === "operator");
+  const adminToken = await createSession(client, admin.id);
+  const targetToken = await createSession(client, target.id);
+
+  const response = await fetch(`${base}/api/v1/admin/staff/${target.id}/deactivate`, {
+    method: "PATCH",
+    headers: { cookie: `session=${adminToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ reason: "offboarded" }),
+  });
+  const audit = await client.query(
+    "SELECT actor_staff_account_id, action, entity_id, reason FROM audit_event",
+  );
+
+  assert.equal(response.status, 204);
+  assert.equal(await findActiveSession(client, targetToken), null);
+  assert.deepEqual(audit.rows, [{
+    actor_staff_account_id: admin.id,
+    action: "staff.disabled",
+    entity_id: target.id,
+    reason: "offboarded",
+  }]);
 });
