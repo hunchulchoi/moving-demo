@@ -283,7 +283,7 @@ async function handleEstimateAccessTokenRevoke(request, response, client, token)
 async function handlePublicEstimateLink(response, client, token) {
   const estimate = await resolveEstimateAccessToken(client, token);
   if (!estimate) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
-  sendJson(response, 200, estimate);
+  sendJson(response, 200, estimate, { "cache-control": "no-store" });
 }
 
 async function handleIntakeAttachment(request, response, client, intakeId, attachmentStorage) {

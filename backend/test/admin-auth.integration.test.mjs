@@ -440,6 +440,7 @@ integration("issues, resolves, reissues, and revokes a privacy-safe estimate lin
   assert.equal(issued.status, 201);
   assert.match(token, /^[A-Za-z0-9_-]{40,}$/);
   assert.equal(resolved.status, 200);
+  assert.equal(resolved.headers.get('cache-control'), 'no-store');
   assert.deepEqual(body, { estimate: { status: 'accepted', amountKrw: 345000, version: 2, workConditions: { crew: 3, note: '오전 방문' } }, move: { moveType: 'household', originSummary: '서울 마포구', destinationSummary: '경기 고양시' } });
   assert.equal(JSON.stringify(body).includes(String(estimate.id)), false);
   assert.equal(JSON.stringify(body).includes('01010101212'), false);
