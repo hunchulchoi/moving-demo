@@ -2,10 +2,12 @@ import { randomBytes } from "node:crypto";
 
 export async function createAttachment(client, input, { bucket }) {
   const fields = {};
+  const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
   if (!['customer_review', 'field_report', 'measurement'].includes(input?.purpose)) fields.purpose = 'invalid';
   if (typeof input?.contentType !== 'string' || !input.contentType.trim()) fields.contentType = 'required';
-  if (input?.purpose === 'customer_review' && !['image/jpeg', 'image/png', 'image/webp'].includes(input?.contentType)) fields.contentType = 'invalid';
+  if (['customer_review', 'field_report'].includes(input?.purpose) && !imageTypes.includes(input?.contentType)) fields.contentType = 'invalid';
   if (!Number.isInteger(input?.byteSize) || input.byteSize <= 0) fields.byteSize = 'invalid';
+  if (input?.purpose === 'field_report' && input?.byteSize > 10 * 1024 * 1024) fields.byteSize = 'too_large';
   if (input?.description !== undefined && (typeof input.description !== 'string' || input.description.length > 1000)) fields.description = 'invalid';
   if (typeof input?.checksumSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(input.checksumSha256)) fields.checksumSha256 = 'invalid';
   if (Object.keys(fields).length) { const error = new Error('invalid attachment input'); error.code = 'validation_error'; error.fields = fields; throw error; }
