@@ -1,4 +1,5 @@
 import http from "node:http";
+import { randomUUID } from "node:crypto";
 import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
@@ -388,9 +389,14 @@ async function handleAdminReviewList(request, response, client, url) {
   sendJson(response, 200, await listAdminReviews(client, { status: url.searchParams.get("status") ?? undefined, query: url.searchParams.get("query") ?? undefined, minRating: numberParam("minRating"), maxRating: numberParam("maxRating"), from: url.searchParams.get("from") ?? undefined, to: url.searchParams.get("to") ?? undefined }));
 }
 
-export function createServer({ client, attachmentStorage }) {
+export function createServer({ client, attachmentStorage, logger } = {}) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const suppliedRequestId = request.headers["x-request-id"];
+    const requestId = typeof suppliedRequestId === "string" && /^[A-Za-z0-9_-]{8,128}$/.test(suppliedRequestId) ? suppliedRequestId : randomUUID();
+    const startedAt = Date.now();
+    response.setHeader("x-request-id", requestId);
+    response.once("finish", () => logger?.info?.({ requestId, method: request.method, path: url.pathname, status: response.statusCode, durationMs: Date.now() - startedAt }));
     if (request.method === "GET" && url.pathname === "/health") {
       sendJson(response, 200, { status: "ok" });
       return;
