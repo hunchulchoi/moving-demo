@@ -1,5 +1,5 @@
 import http from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
@@ -15,6 +15,7 @@ import { createCompletionReport, getCompletionReport, resolveCompletionFollowUp,
 import { listAuditEvents } from "./audit-events.mjs";
 import { canConfirmReviewAttachmentUpload, createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviewConfiguration, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
+import { createCustomerOAuthSession, findCustomerOAuthSession, invalidateCustomerOAuthSession, upsertKakaoIdentity } from "./auth/customer-oauth-sessions.mjs";
 
 function sendJson(response, status, body, headers = {}) {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8", ...headers });
@@ -25,6 +26,65 @@ function sessionToken(cookieHeader) {
   if (!cookieHeader) return null;
   const cookie = cookieHeader.split(";").find((part) => part.trim().startsWith("session="));
   return cookie ? decodeURIComponent(cookie.trim().slice("session=".length)) : null;
+}
+
+function cookieValue(cookieHeader, name) {
+  if (!cookieHeader) return null;
+  const cookie = cookieHeader.split(";").find((part) => part.trim().startsWith(`${name}=`));
+  return cookie ? decodeURIComponent(cookie.trim().slice(name.length + 1)) : null;
+}
+
+function redirect(response, location, headers = {}) {
+  response.writeHead(302, { location, ...headers });
+  response.end();
+}
+
+function oauthReturnUrl(value, outcome) {
+  const url = new URL(value || "/", "http://127.0.0.1");
+  url.searchParams.set("kakao", outcome);
+  return url.pathname + url.search + url.hash;
+}
+
+async function handleKakaoLoginStart(response, kakaoOAuth) {
+  if (!kakaoOAuth) { sendJson(response, 503, { error: { code: "oauth_unavailable" } }); return; }
+  const state = randomBytes(32).toString("base64url");
+  redirect(response, kakaoOAuth.authorizationUrl({ state }), {
+    "set-cookie": `kakao_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/api/v1/auth/kakao/callback; Max-Age=600`,
+    "cache-control": "no-store",
+  });
+}
+
+async function handleKakaoLoginCallback(request, response, client, url, kakaoOAuth, successRedirectUrl) {
+  const state = cookieValue(request.headers.cookie, "kakao_oauth_state");
+  const code = url.searchParams.get("code");
+  const clearState = "kakao_oauth_state=; HttpOnly; SameSite=Lax; Path=/api/v1/auth/kakao/callback; Max-Age=0";
+  if (!kakaoOAuth || !state || state !== url.searchParams.get("state") || !code) {
+    redirect(response, oauthReturnUrl(successRedirectUrl, "failed"), { "set-cookie": clearState, "cache-control": "no-store" });
+    return;
+  }
+  try {
+    const profile = await kakaoOAuth.authenticate({ code });
+    const identity = await upsertKakaoIdentity(client, profile);
+    const token = await createCustomerOAuthSession(client, identity.id);
+    redirect(response, oauthReturnUrl(successRedirectUrl, "success"), {
+      "set-cookie": [`${clearState}`, `customer_session=${token}; HttpOnly; SameSite=Lax; Path=/api/v1; Max-Age=28800`],
+      "cache-control": "no-store",
+    });
+  } catch {
+    redirect(response, oauthReturnUrl(successRedirectUrl, "failed"), { "set-cookie": clearState, "cache-control": "no-store" });
+  }
+}
+
+async function handleCustomerOAuthSession(request, response, client) {
+  const identity = await findCustomerOAuthSession(client, cookieValue(request.headers.cookie, "customer_session"));
+  if (!identity) { sendJson(response, 401, { error: { code: "unauthenticated" } }, { "cache-control": "no-store" }); return; }
+  sendJson(response, 200, { provider: identity.provider, nickname: identity.nickname, customerLinked: Boolean(identity.customer_id) }, { "cache-control": "no-store" });
+}
+
+async function handleCustomerOAuthLogout(request, response, client) {
+  await invalidateCustomerOAuthSession(client, cookieValue(request.headers.cookie, "customer_session"));
+  response.writeHead(204, { "set-cookie": "customer_session=; HttpOnly; SameSite=Lax; Path=/api/v1; Max-Age=0", "cache-control": "no-store" });
+  response.end();
 }
 
 async function readJson(request) {
@@ -398,7 +458,7 @@ async function handleAdminReviewList(request, response, client, url) {
   sendJson(response, 200, await listAdminReviews(client, { status: url.searchParams.get("status") ?? undefined, query: url.searchParams.get("query") ?? undefined, minRating: numberParam("minRating"), maxRating: numberParam("maxRating"), from: url.searchParams.get("from") ?? undefined, to: url.searchParams.get("to") ?? undefined }));
 }
 
-export function createServer({ client, attachmentStorage, logger } = {}) {
+export function createServer({ client, attachmentStorage, logger, kakaoOAuth, kakaoSuccessRedirectUrl } = {}) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const suppliedRequestId = request.headers["x-request-id"];
@@ -410,6 +470,10 @@ export function createServer({ client, attachmentStorage, logger } = {}) {
       sendJson(response, 200, { status: "ok" });
       return;
     }
+    if (request.method === "GET" && url.pathname === "/api/v1/auth/kakao") { handleKakaoLoginStart(response, kakaoOAuth); return; }
+    if (request.method === "GET" && url.pathname === "/api/v1/auth/kakao/callback") { handleKakaoLoginCallback(request, response, client, url, kakaoOAuth, kakaoSuccessRedirectUrl); return; }
+    if (request.method === "GET" && url.pathname === "/api/v1/public/auth/session") { handleCustomerOAuthSession(request, response, client).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "DELETE" && url.pathname === "/api/v1/public/auth/session") { handleCustomerOAuthLogout(request, response, client).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "GET" && url.pathname === "/ready") {
       Promise.all([client.query('SELECT 1'), attachmentStorage?.checkReady?.()]).then(() => sendJson(response, 200, { status: 'ready' })).catch(() => sendJson(response, 503, { status: 'unavailable' }));
       return;

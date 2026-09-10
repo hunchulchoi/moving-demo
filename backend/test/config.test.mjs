@@ -36,3 +36,9 @@ test("rejects a configuration without required MinIO storage settings", () => {
     /S3 endpoint and bucket are required/,
   );
 });
+
+test("enables Kakao OAuth only when all server credentials are configured", () => {
+  const config = loadConfig({ TEST_DATABASE_URL: "postgres://test.example/moving_test", S3_ENDPOINT: "http://minio.test:9000", S3_BUCKET: "moving-test", S3_ACCESS_KEY_ID: "access", S3_SECRET_ACCESS_KEY: "secret", KAKAO_REST_API_KEY: "key", KAKAO_CLIENT_SECRET: "client-secret", KAKAO_REDIRECT_URI: "http://localhost:3000/api/v1/auth/kakao/callback" });
+  assert.deepEqual(config.kakaoOAuth, { restApiKey: "key", clientSecret: "client-secret", redirectUri: "http://localhost:3000/api/v1/auth/kakao/callback", successRedirectUrl: "/" });
+  assert.throws(() => loadConfig({ TEST_DATABASE_URL: "postgres://test.example/moving_test", S3_ENDPOINT: "http://minio.test:9000", S3_BUCKET: "moving-test", S3_ACCESS_KEY_ID: "access", S3_SECRET_ACCESS_KEY: "secret", KAKAO_REST_API_KEY: "key" }), /Kakao OAuth configuration is incomplete/);
+});
