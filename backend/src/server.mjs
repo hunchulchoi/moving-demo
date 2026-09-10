@@ -1,9 +1,10 @@
 import http from "node:http";
-import { findActiveSession } from "./auth/sessions.mjs";
+import { verifyPassword } from "./auth/passwords.mjs";
+import { createSession, findActiveSession } from "./auth/sessions.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
-function sendJson(response, status, body) {
-  response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+function sendJson(response, status, body, headers = {}) {
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", ...headers });
   response.end(JSON.stringify(body));
 }
 
@@ -28,6 +29,28 @@ async function handlePublicIntake(request, response, client) {
   }
   const intake = await createPublicIntake(client, await readJson(request), { idempotencyKey });
   sendJson(response, 201, intake);
+}
+
+async function handleLogin(request, response, client) {
+  const body = await readJson(request);
+  if (typeof body.email !== "string" || typeof body.password !== "string") {
+    sendJson(response, 401, { error: { code: "invalid_credentials" } });
+    return;
+  }
+  const { rows: [staff] } = await client.query(
+    `SELECT id, email, password_hash, role
+       FROM staff_account
+      WHERE email = $1 AND is_active = true`,
+    [body.email],
+  );
+  if (!staff || !(await verifyPassword(body.password, staff.password_hash))) {
+    sendJson(response, 401, { error: { code: "invalid_credentials" } });
+    return;
+  }
+  const token = await createSession(client, staff.id);
+  sendJson(response, 201, { staff: { email: staff.email, role: staff.role } }, {
+    "set-cookie": `session=${token}; HttpOnly; SameSite=Strict; Path=/api/v1/admin; Max-Age=28800`,
+  });
 }
 
 async function handleStaffList(request, response, client) {
@@ -57,6 +80,12 @@ async function handleStaffList(request, response, client) {
 export function createServer({ client }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    if (request.method === "POST" && url.pathname === "/api/v1/admin/sessions") {
+      handleLogin(request, response, client).catch(() => {
+        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      });
+      return;
+    }
     if (request.method === "POST" && url.pathname === "/api/v1/public/intakes") {
       handlePublicIntake(request, response, client).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });

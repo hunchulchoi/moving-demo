@@ -6,6 +6,7 @@ import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { hashPassword } from "../src/auth/passwords.mjs";
 import { createSession } from "../src/auth/sessions.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 import { createServer } from "../src/server.mjs";
@@ -72,4 +73,31 @@ integration("allows only administrators to read staff accounts and never returns
     { email: "operator@example.test", role: "operator" },
   ]);
   assert.equal(JSON.stringify(adminBody).includes("secret-hash"), false);
+});
+
+integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
+  const { base, client } = await withServer(t);
+  const passwordHash = await hashPassword("correct horse battery staple");
+  await client.query(
+    "INSERT INTO staff_account (email, password_hash, role) VALUES ($1, $2, $3)",
+    ["login@example.test", passwordHash, "admin"],
+  );
+
+  const success = await fetch(`${base}/api/v1/admin/sessions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "login@example.test", password: "correct horse battery staple" }),
+  });
+  const failure = await fetch(`${base}/api/v1/admin/sessions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "login@example.test", password: "wrong password" }),
+  });
+  const body = await success.json();
+
+  assert.equal(success.status, 201);
+  assert.match(success.headers.get("set-cookie"), /session=.*HttpOnly.*SameSite=Strict/);
+  assert.deepEqual(body.staff, { email: "login@example.test", role: "admin" });
+  assert.equal(JSON.stringify(body).includes("password"), false);
+  assert.equal(failure.status, 401);
 });
