@@ -9,7 +9,7 @@ test("public landing includes share metadata and the estimate landmark", async (
   assert.match(html, /property="og:title"/);
   assert.match(html, /property="og:description"/);
   assert.match(html, /property="og:image"/);
-  assert.match(html, /https:\/\/ongim\.devfor\.link\/og-moving-service\.png/);
+  assert.match(html, /https:\/\/ongim\.devfor\.link\/og-moving-service\.jpg/);
   assert.match(html, /<main/);
   assert.match(html, /id="estimate-flow"/);
 });
@@ -55,7 +55,7 @@ test("deployment ships a branded recovery page for unknown URLs", async () => {
   assert.match(page, /href="\/#estimate-flow"/);
   assert.match(page, /href="\/favicon-ongim\.png"/);
   assert.match(page, /href="\/404\.css"/);
-  assert.match(page, /src="\/mascot-ongim\.png"/);
+  assert.match(page, /src="\/mascot-ongim\.webp"/);
 });
 
 test("release instructions explain verification, build, and local static serving", async () => {
@@ -72,7 +72,7 @@ test("landing uses the navy and coral brand assets", async () => {
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 
   assert.match(html, /favicon-ongim\.png/);
-  assert.match(html, /mascot-ongim\.png/);
+  assert.match(html, /mascot-ongim\.webp/);
   assert.match(css, /#182B49/i);
   assert.match(css, /#F26A4F/i);
 });
@@ -180,9 +180,9 @@ test("completion lets users copy or share only their moving conditions", async (
 test("production build ships a share image without development inspection code", async () => {
   const output = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
   await access(new URL("../dist/og-moving-service.svg", import.meta.url));
-  await access(new URL("../dist/og-moving-service.png", import.meta.url));
+  await access(new URL("../dist/og-moving-service.jpg", import.meta.url));
   await access(new URL("../dist/favicon-ongim.png", import.meta.url));
-  await access(new URL("../dist/mascot-ongim.png", import.meta.url));
+  await access(new URL("../dist/mascot-ongim.webp", import.meta.url));
   assert.doesNotMatch(output, /MovingEstimate/);
 });
 
