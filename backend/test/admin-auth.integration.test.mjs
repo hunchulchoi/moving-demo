@@ -151,6 +151,11 @@ integration("lets an authenticated operator create an auditable manual intake", 
   assert.deepEqual(audit.rows, [{ action: "intake.manually_created", actor_staff_account_id: operator.id }]);
 });
 
+integration("creates a draft field record for a booking without completing that booking", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('field-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('현장기록','01089881111') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'booking_pending','INT-FIELD',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'assigned') RETURNING id",[estimate.id]);
+  const response=await fetch(`${base}/api/v1/admin/field-records`,{method:'POST',headers:{cookie:`session=${await createSession(client,operator.id)}`,'content-type':'application/json'},body:JSON.stringify({bookingId:booking.id,note:'엘리베이터 확인'})}); const body=await response.json(); const {rows:[storedBooking]}=await client.query('SELECT status FROM booking WHERE id=$1',[booking.id]); assert.equal(response.status,201); assert.equal(body.status,'draft'); assert.equal(body.version,0); assert.equal(storedBooking.status,'assigned');
+});
+
 integration("returns 409 for a stale intake status update", async (t) => {
   const { base, client } = await withServer(t);
   const { rows: [operator] } = await client.query(
