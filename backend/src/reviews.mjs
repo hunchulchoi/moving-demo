@@ -51,7 +51,7 @@ export async function submitReview(client, token, input, { now = new Date() } = 
     if (!link.rowCount) { const error = new Error("invalid token"); error.code = "invalid_token"; throw error; }
     const { rows: [review] } = await client.query("INSERT INTO review (booking_id, rating, body, consented_for_publication, status) VALUES ($1,$2,$3,$4,'pending') RETURNING id", [link.rows[0].booking_id, input.rating, input.body.trim(), input.consentedForPublication]);
     if (normalizedAttachmentIds.length) {
-      const attachments = await client.query("SELECT attachment_id FROM review_token_attachment WHERE review_token_id = $1 AND attachment_id = ANY($2::bigint[]) FOR UPDATE", [link.rows[0].id, normalizedAttachmentIds]);
+      const attachments = await client.query("SELECT rta.attachment_id FROM review_token_attachment rta JOIN attachment a ON a.id=rta.attachment_id WHERE rta.review_token_id = $1 AND rta.attachment_id = ANY($2::bigint[]) AND a.uploaded_at IS NOT NULL AND a.deleted_at IS NULL FOR UPDATE", [link.rows[0].id, normalizedAttachmentIds]);
       if (attachments.rowCount !== normalizedAttachmentIds.length) { const error = new Error("invalid attachment"); error.code = "invalid_attachment"; throw error; }
       await client.query("UPDATE attachment SET entity_type = 'review', entity_id = $1 WHERE id = ANY($2::bigint[])", [review.id, normalizedAttachmentIds]);
       await client.query("INSERT INTO review_attachment (review_id, attachment_id) SELECT $1, unnest($2::bigint[])", [review.id, normalizedAttachmentIds]);
