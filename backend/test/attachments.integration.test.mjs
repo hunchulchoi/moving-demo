@@ -68,3 +68,8 @@ integration("rejects a non-image object claimed as a customer review photo", asy
   const schema = `backend_test_${randomUUID().replaceAll("-", "")}`; const client = new pg.Client({ connectionString: databaseUrl }); await client.connect(); await client.query(`CREATE SCHEMA "${schema}"`); await client.query(`SET search_path TO "${schema}"`); await runMigrations(client); t.after(async () => { await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await client.end(); });
   await assert.rejects(createAttachment(client, { entityType: 'review', entityId: 1, purpose: 'customer_review', contentType: 'application/pdf', byteSize: 1, checksumSha256: 'c'.repeat(64) }, { bucket: 'moving-private' }), (error) => error.code === 'validation_error' && error.fields.contentType === 'invalid');
 });
+
+integration("returns a conversion hint when an iPhone HEIC photo is unsupported", async (t) => {
+  const client = await withDatabase(t);
+  await assert.rejects(createAttachment(client, { entityType: 'review', entityId: 1, purpose: 'customer_review', contentType: 'image/heic', byteSize: 1, checksumSha256: 'd'.repeat(64) }, { bucket: 'moving-private' }), (error) => error.code === 'validation_error' && error.fields.contentType === 'convert_to_jpeg_png_or_webp');
+});

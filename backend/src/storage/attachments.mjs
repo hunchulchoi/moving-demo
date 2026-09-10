@@ -5,7 +5,7 @@ export async function createAttachment(client, input, { bucket }) {
   const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
   if (!['customer_review', 'field_report', 'measurement'].includes(input?.purpose)) fields.purpose = 'invalid';
   if (typeof input?.contentType !== 'string' || !input.contentType.trim()) fields.contentType = 'required';
-  if (['customer_review', 'field_report'].includes(input?.purpose) && !imageTypes.includes(input?.contentType)) fields.contentType = 'invalid';
+  if (['customer_review', 'field_report'].includes(input?.purpose) && !imageTypes.includes(input?.contentType)) fields.contentType = ['image/heic', 'image/heif'].includes(input?.contentType) ? 'convert_to_jpeg_png_or_webp' : 'invalid';
   if (!Number.isInteger(input?.byteSize) || input.byteSize <= 0) fields.byteSize = 'invalid';
   if (input?.purpose === 'field_report' && input?.byteSize > 10 * 1024 * 1024) fields.byteSize = 'too_large';
   if (input?.description !== undefined && (typeof input.description !== 'string' || input.description.length > 1000)) fields.description = 'invalid';
