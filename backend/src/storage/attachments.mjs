@@ -16,6 +16,7 @@ export async function createAttachment(client, input, { bucket }) {
     `INSERT INTO attachment (
        entity_type, entity_id, purpose, bucket, object_key, content_type, byte_size, checksum_sha256, description
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT DO NOTHING
      RETURNING id, purpose, bucket, object_key, content_type, byte_size, description, created_at`,
     [
       input.entityType,
@@ -29,15 +30,21 @@ export async function createAttachment(client, input, { bucket }) {
       input.description?.trim() || null,
     ],
   );
+  const stored = attachment ?? (await client.query(
+    `SELECT id, purpose, bucket, object_key, content_type, byte_size, description, created_at
+       FROM attachment WHERE entity_type=$1 AND entity_id=$2 AND checksum_sha256=$3 AND deleted_at IS NULL`,
+    [input.entityType, input.entityId, input.checksumSha256],
+  )).rows[0];
+  if (!stored) throw new Error('attachment persistence failed');
   return {
-    id: attachment.id,
-    purpose: attachment.purpose,
-    bucket: attachment.bucket,
-    objectKey: attachment.object_key,
-    contentType: attachment.content_type,
-    byteSize: attachment.byte_size,
-    description: attachment.description,
-    createdAt: attachment.created_at,
+    id: stored.id,
+    purpose: stored.purpose,
+    bucket: stored.bucket,
+    objectKey: stored.object_key,
+    contentType: stored.content_type,
+    byteSize: stored.byte_size,
+    description: stored.description,
+    createdAt: stored.created_at,
   };
 }
 
