@@ -10,10 +10,13 @@ const dateInput = form.elements.moveDate;
 const dateUnknown = form.elements.dateUnknown;
 const conditionSummary = document.querySelector("#condition-summary");
 const summaryFallback = document.querySelector(".summary-fallback");
+const postcodeDialog = document.querySelector("#postcode-dialog");
+const postcodeContainer = document.querySelector("#postcode-container");
 const draftKey = "ongim-estimate-conditions";
-const draftFields = ["moveType", "moveSize", "origin", "destination", "moveDate", "dateUnknown"];
+const draftFields = ["moveType", "moveSize", "origin", "originDetail", "destination", "destinationDetail", "moveDate", "dateUnknown"];
 let current = 0;
 let transitionLocked = false;
+let activeAddressTarget = null;
 
 const fieldsForCurrentStep = () => [...steps[current].querySelectorAll("[required]")];
 const setStatus = (message) => { status.textContent = message; };
@@ -46,8 +49,8 @@ const buildConditionSummary = () => [
   "[옮김 이사 조건 요약]",
   `- 이사 유형: ${form.elements.moveType.value || "미입력"}`,
   `- 짐 규모: ${form.elements.moveSize.value || "미입력"}`,
-  `- 출발 지역: ${form.elements.origin.value || "미입력"}`,
-  `- 도착 지역: ${form.elements.destination.value || "미입력"}`,
+  `- 출발지: ${[form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ") || "미입력"}`,
+  `- 도착지: ${[form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ") || "미입력"}`,
   `- 이사 예정일: ${dateUnknown.checked ? "미정" : (dateInput.value || "미입력")}`,
 ].join("\n");
 const showSummaryFallback = (summary) => {
@@ -95,6 +98,36 @@ const render = ({ focusStep = false } = {}) => {
 
 const findInvalidField = () => fieldsForCurrentStep().find((field) => !field.checkValidity());
 
+const selectedAddress = (data) => {
+  if (data.userSelectedType === "R" && data.roadAddress) return data.roadAddress;
+  return data.jibunAddress || data.address;
+};
+
+const openPostcode = (targetName) => {
+  const target = form.elements[targetName];
+  if (!window.kakao?.Postcode) {
+    target.focus();
+    setStatus("주소 검색을 불러오지 못했습니다. 주소를 직접 입력해주세요.");
+    return;
+  }
+
+  activeAddressTarget = targetName;
+  postcodeContainer.replaceChildren();
+  postcodeDialog.showModal();
+  new window.kakao.Postcode({
+    oncomplete(data) {
+      target.value = selectedAddress(data);
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      postcodeDialog.close();
+      form.elements[`${activeAddressTarget}Detail`].focus();
+      setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.");
+    },
+    onresize(size) { postcodeContainer.style.height = `${size.height}px`; },
+    width: "100%",
+    height: "100%",
+  }).embed(postcodeContainer);
+};
+
 form.addEventListener("input", () => { clearFieldErrors(); saveDraft(); });
 form.addEventListener("change", (event) => {
   if (event.target.name === "dateUnknown") syncDateFlexibility();
@@ -102,6 +135,12 @@ form.addEventListener("change", (event) => {
   saveDraft();
 });
 form.addEventListener("click", (event) => {
+  const addressTarget = event.target.dataset.addressTarget;
+  if (addressTarget) {
+    openPostcode(addressTarget);
+    return;
+  }
+
   const action = event.target.dataset.action;
   if (!action || transitionLocked) return;
 
@@ -144,6 +183,10 @@ form.addEventListener("click", (event) => {
   current += 1;
   render({ focusStep: true });
   queueMicrotask(() => { transitionLocked = false; });
+});
+
+postcodeDialog.addEventListener("click", (event) => {
+  if (event.target.dataset.action === "close-postcode") postcodeDialog.close();
 });
 
 restoreDraft();

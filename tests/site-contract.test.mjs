@@ -203,3 +203,20 @@ test("production build versions stylesheet and script URLs to avoid stale CDN as
   assert.doesNotMatch(output, /__ASSET_VERSION__/);
   assert.doesNotMatch(output, /__APP_VERSION__/);
 });
+
+test("address step offers Kakao postcode search with a keyboard-safe in-page chooser", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
+
+  assert.match(html, /postcode\.v2\.js/);
+  assert.match(html, /data-address-target="origin"/);
+  assert.match(html, /data-address-target="destination"/);
+  assert.match(html, /name="originDetail"/);
+  assert.match(html, /name="destinationDetail"/);
+  assert.match(html, /<dialog id="postcode-dialog"/);
+  assert.match(app, /new window\.kakao\.Postcode/);
+  assert.match(app, /originDetail/);
+  assert.match(app, /destinationDetail/);
+  assert.match(nginx, /https:\/\/t1\.kakaocdn\.net/);
+});
