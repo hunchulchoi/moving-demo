@@ -4,7 +4,7 @@ import { changeStaffRole, createSession, disableStaffAccount, findActiveSession,
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
 import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs";
-import { submitReview } from "./reviews.mjs";
+import { listPublicReviews, submitReview } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -336,6 +336,7 @@ export function createServer({ client, attachmentStorage }) {
     if (request.method === "POST" && attachmentMatch) { handleIntakeAttachment(request, response, client, Number(attachmentMatch[1]), attachmentStorage).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code, fields: error.fields } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const reviewMatch = url.pathname.match(/^\/api\/v1\/public\/review-tokens\/([^/]+)$/);
     if (request.method === "POST" && reviewMatch) { handlePublicReview(request, response, client, reviewMatch[1]).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent && ["invalid_token", "review_exists"].includes(error.code)) sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "GET" && url.pathname === "/api/v1/public/reviews") { listPublicReviews(client).then((reviews) => sendJson(response, 200, reviews)).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     sendJson(response, 404, { error: { code: "not_found" } });
   });
 }

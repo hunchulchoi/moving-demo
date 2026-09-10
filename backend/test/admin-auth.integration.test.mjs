@@ -231,6 +231,13 @@ integration("submits a public review through an opaque token without exposing bo
   assert.equal(response.status, 201); assert.equal(body.status, "pending"); assert.equal(JSON.stringify(body).includes("01078787878"), false);
 });
 
+integration("returns only published consented reviews from the public API", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('김후기','01066667777') RETURNING id"); const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo,move_type,origin_summary) VALUES ($1,'completed','INT-PUB-HTTP',false,'studio','서울 마포구') RETURNING id",[customer.id]); const { rows: [estimate] } = await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1000) RETURNING id",[intake.id]); const { rows: [booking] } = await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]); await client.query("INSERT INTO review (booking_id,rating,body,consented_for_publication,status) VALUES ($1,4,'공개 API 후기',true,'published')",[booking.id]);
+  const response=await fetch(`${base}/api/v1/public/reviews`); const body=await response.json();
+  assert.equal(response.status,200); assert.equal(body[0].customerName,'김*기'); assert.equal(JSON.stringify(body).includes('01066667777'),false);
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");
