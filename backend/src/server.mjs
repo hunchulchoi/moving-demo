@@ -9,6 +9,7 @@ import { scheduleBooking, transitionBookingStatus } from "./scheduling.mjs";
 import { analyticsCsv, getAnalytics } from "./analytics.mjs";
 import { addFieldMeasurement, createFieldRecord } from "./field-records.mjs";
 import { createCompletionReport, submitCompletionReport } from "./completion-reports.mjs";
+import { listAuditEvents } from "./audit-events.mjs";
 import { createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviewConfiguration, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
@@ -208,6 +209,7 @@ async function handleFieldRecordAttachment(request,response,client,fieldRecordId
 async function handleCompletionReportDraft(request,response,client,bookingId){const session=await requireStaff(request,response,client);if(!session)return;sendJson(response,201,await createCompletionReport(client,bookingId,await readJson(request),{actorStaffAccountId:session.staffAccountId}));}
 async function handleCompletionReportSubmit(request,response,client,bookingId){const session=await requireStaff(request,response,client);if(!session)return;sendJson(response,200,await submitCompletionReport(client,bookingId,await readJson(request),{actorStaffAccountId:session.staffAccountId}));}
 async function handleCompletionReportAttachment(request,response,client,bookingId,attachmentStorage){const session=await requireStaff(request,response,client);if(!session)return;if(!attachmentStorage){sendJson(response,503,{error:{code:'storage_unavailable'}});return;}const report=await client.query("SELECT id FROM completion_report WHERE booking_id=$1 AND status='draft'",[bookingId]);if(!report.rowCount){sendJson(response,404,{error:{code:'not_found'}});return;}const attachment=await createAttachment(client,{...(await readJson(request)),purpose:'field_report',entityType:'completion_report',entityId:report.rows[0].id},{bucket:attachmentStorage.bucket});const uploadUrl=await attachmentStorage.createUploadUrl({objectKey:attachment.objectKey,contentType:attachment.contentType});sendJson(response,201,{attachment:toPublicAttachment(attachment),uploadUrl});}
+async function handleAuditEvents(request,response,client,url){const session=await requireAdmin(request,response,client);if(!session)return;sendJson(response,200,await listAuditEvents(client,{action:url.searchParams.get('action')??undefined}));}
 
 async function handleAssignment(request, response, client, intakeId) {
   const session = await requireStaff(request, response, client); if (!session) return;
@@ -393,6 +395,7 @@ export function createServer({ client, attachmentStorage }) {
       });
       return;
     }
+    if(request.method==='GET'&&url.pathname==='/api/v1/admin/audit-events'){handleAuditEvents(request,response,client,url).catch(()=>{if(!response.headersSent)sendJson(response,500,{error:{code:'internal_error'}});});return;}
     if (request.method === "POST" && url.pathname === "/api/v1/admin/teams") { handleTeamCreate(request, response, client).catch((error) => { if (!response.headersSent && error.code === 'validation_error') sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: 'internal_error' } }); }); return; }
     if (request.method === "POST" && url.pathname === "/api/v1/admin/vehicles") { handleVehicleCreate(request, response, client).catch((error) => { if (!response.headersSent && error.code === 'validation_error') sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: 'internal_error' } }); }); return; }
     const teamUnavailabilityMatch = url.pathname.match(/^\/api\/v1\/admin\/teams\/(\d+)\/unavailability$/);

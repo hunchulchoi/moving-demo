@@ -399,6 +399,11 @@ integration("lets an administrator disable a staff account with an audit record"
   }]);
 });
 
+integration("allows only administrators to read audit events and redacts phone values", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[admin]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('audit-admin@test','hash','admin') RETURNING id"); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('audit-operator@test','hash','operator') RETURNING id"); await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id,after_data) VALUES ($1,'customer.changed','customer',1,$2)",[admin.id,{phone:'01012345678',status:'changed'}]);
+  const adminResponse=await fetch(`${base}/api/v1/admin/audit-events?action=customer.changed`,{headers:{cookie:`session=${await createSession(client,admin.id)}`}}); const body=await adminResponse.json(); const operatorResponse=await fetch(`${base}/api/v1/admin/audit-events`,{headers:{cookie:`session=${await createSession(client,operator.id)}`}}); assert.equal(adminResponse.status,200); assert.equal(body[0].after.status,'changed'); assert.equal(JSON.stringify(body).includes('01012345678'),false); assert.equal(operatorResponse.status,403);
+});
+
 integration("lets an administrator change a staff role with an audit record", async (t) => {
   const { base, client } = await withServer(t);
   const { rows } = await client.query(
