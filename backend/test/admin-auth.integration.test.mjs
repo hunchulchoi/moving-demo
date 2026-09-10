@@ -171,6 +171,22 @@ integration("lets an operator manage intake consultation details", async (t) => 
   assert.equal(body.notes[0].body, "상담 메모");
 });
 
+integration("lets an operator create an accepted estimate and its booking", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [operator] } = await client.query("INSERT INTO staff_account (email, password_hash, role) VALUES ('estimate-http@example.test', 'hash', 'operator') RETURNING id");
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('HTTP 견적', '01099990000') RETURNING id");
+  const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'estimate_proposed', 'INT-EST-HTTP', false) RETURNING id", [customer.id]);
+  const headers = { cookie: `session=${await createSession(client, operator.id)}`, "content-type": "application/json" };
+  const estimate = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/estimates`, { method: "POST", headers, body: JSON.stringify({ amountKrw: 120000, workConditions: { boxes: 12 }, isMock: false, status: "accepted" }) });
+  const estimateBody = await estimate.json();
+  const booking = await fetch(`${base}/api/v1/admin/estimates/${estimateBody.id}/booking`, { method: "POST", headers, body: JSON.stringify({ startsAt: "2026-10-01T09:00:00+09:00", endsAt: "2026-10-01T12:00:00+09:00" }) });
+  const bookingBody = await booking.json();
+  assert.equal(estimate.status, 201);
+  assert.equal(estimateBody.version, 1);
+  assert.equal(booking.status, 201);
+  assert.equal(bookingBody.status, "scheduled");
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");
