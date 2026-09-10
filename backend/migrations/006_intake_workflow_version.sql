@@ -1,0 +1,1 @@
+ALTER TABLE intake ADD COLUMN version integer NOT NULL DEFAULT 0;

@@ -56,6 +56,49 @@ export async function createManualIntake(client, input, { actorStaffAccountId })
   }
 }
 
+export async function transitionIntakeStatus(client, intakeId, input, { actorStaffAccountId }) {
+  const allowedStatuses = new Set(["new", "consulting", "estimate_proposed", "booking_pending", "on_hold", "completed", "closed"]);
+  if (!allowedStatuses.has(input?.status) || !Number.isInteger(input?.version) || input.version < 0) {
+    const error = new Error("invalid intake status transition");
+    error.code = "validation_error";
+    throw error;
+  }
+  if (["on_hold", "closed"].includes(input.status) && (typeof input.reason !== "string" || !input.reason.trim())) {
+    const error = new Error("reason is required");
+    error.code = "validation_error";
+    throw error;
+  }
+  await client.query("BEGIN");
+  try {
+    const current = await client.query(
+      "SELECT status, version FROM intake WHERE id = $1 FOR UPDATE",
+      [intakeId],
+    );
+    if (current.rowCount === 0 || current.rows[0].version !== input.version) {
+      const error = new Error("intake version conflict");
+      error.code = "version_conflict";
+      throw error;
+    }
+    const result = await client.query(
+      `UPDATE intake SET status = $2, version = version + 1, updated_at = now()
+        WHERE id = $1 AND version = $3
+        RETURNING status, version`,
+      [intakeId, input.status, input.version],
+    );
+    await client.query(
+      `INSERT INTO audit_event (actor_staff_account_id, action, entity_type, entity_id, reason, before_data, after_data)
+       VALUES ($1, 'intake.status_changed', 'intake', $2, $3, $4, $5)`,
+      [actorStaffAccountId, intakeId, input.reason?.trim() || null,
+        { status: current.rows[0].status, version: current.rows[0].version }, { status: result.rows[0].status, version: result.rows[0].version }],
+    );
+    await client.query("COMMIT");
+    return { id: `intake_${intakeId}`, status: result.rows[0].status, version: result.rows[0].version };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
 export async function listAdminIntakes(client, input = {}) {
   const { page, pageSize } = pagination(input);
   const query = typeof input.query === "string" && input.query.trim() ? `%${input.query.trim()}%` : null;

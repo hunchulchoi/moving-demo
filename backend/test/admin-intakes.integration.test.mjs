@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { createManualIntake, listAdminIntakes } from "../src/admin-intakes.mjs";
+import { createManualIntake, listAdminIntakes, transitionIntakeStatus } from "../src/admin-intakes.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
@@ -121,5 +121,35 @@ integration("records the channel, staff member, consent basis, and audit event f
     action: "intake.manually_created",
     entity_type: "intake",
     entity_id: result.intakeId.slice("intake_".length),
+  }]);
+});
+
+integration("changes an intake status once with a reason and rejects a stale version", async (t) => {
+  const client = await withDatabase(t);
+  const { rows: [operator] } = await client.query(
+    "INSERT INTO staff_account (email, password_hash, role) VALUES ($1, $2, 'operator') RETURNING id",
+    ["transition-operator@example.test", "hash"],
+  );
+  const { rows: [customer] } = await client.query(
+    "INSERT INTO customer (full_name, phone) VALUES ('상태 고객', '01022223333') RETURNING id",
+  );
+  const { rows: [intake] } = await client.query(
+    "INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'new', 'INT-STATE-1', false) RETURNING id",
+    [customer.id],
+  );
+
+  const changed = await transitionIntakeStatus(client, intake.id, {
+    status: "on_hold", reason: "customer requested delay", version: 0,
+  }, { actorStaffAccountId: operator.id });
+  await assert.rejects(
+    transitionIntakeStatus(client, intake.id, { status: "closed", reason: "duplicate", version: 0 }, { actorStaffAccountId: operator.id }),
+    (error) => error.code === "version_conflict",
+  );
+  const audit = await client.query("SELECT action, reason, before_data, after_data FROM audit_event ORDER BY id");
+
+  assert.deepEqual(changed, { id: `intake_${intake.id}`, status: "on_hold", version: 1 });
+  assert.deepEqual(audit.rows, [{
+    action: "intake.status_changed", reason: "customer requested delay",
+    before_data: { status: "new", version: 0 }, after_data: { status: "on_hold", version: 1 },
   }]);
 });
