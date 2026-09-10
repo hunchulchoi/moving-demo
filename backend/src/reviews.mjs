@@ -64,7 +64,7 @@ export async function listPublicReviews(client, { moveType, hasPhoto } = {}) {
   if (moveType !== undefined && !['household', 'studio', 'office', 'storage'].includes(moveType)) { const error = new Error('invalid move type'); error.code = 'validation_error'; throw error; }
   if (hasPhoto !== undefined && typeof hasPhoto !== 'boolean') { const error = new Error('invalid photo filter'); error.code = 'validation_error'; throw error; }
   const reviews = await client.query(
-    `SELECT r.rating, r.body, c.full_name, i.move_type, i.origin_summary
+    `SELECT r.rating, r.body, r.created_at, c.full_name, i.move_type, i.origin_summary
        FROM review r JOIN booking b ON b.id = r.booking_id JOIN estimate e ON e.id = b.estimate_id
        JOIN intake i ON i.id = e.intake_id JOIN customer c ON c.id = i.customer_id
       WHERE r.status = 'published' AND r.consented_for_publication = true
@@ -73,7 +73,7 @@ export async function listPublicReviews(client, { moveType, hasPhoto } = {}) {
       ORDER BY r.created_at DESC, r.id DESC`,
     [moveType ?? null, hasPhoto ?? null],
   );
-  return reviews.rows.map((review) => ({ rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }));
+  return reviews.rows.map((review) => ({ rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary, createdAt: review.created_at.toISOString() }));
 }
 export async function getPublicReviewDetail(client, reviewId) {
   const result = await client.query(
