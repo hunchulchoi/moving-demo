@@ -6,3 +6,8 @@ export async function getAnalytics(client, { from, to }) {
   const byMoveType = await client.query("SELECT move_type,count(*)::int AS intakes FROM intake WHERE is_demo=false AND created_at >= $1::date AND created_at < ($2::date + interval '1 day') GROUP BY move_type ORDER BY move_type", [from, to]);
   return { intakes: intakes.rows[0].count, bookings: bookings.rows[0].bookings, completed: bookings.rows[0].completed, cancelled: bookings.rows[0].cancelled, confirmedEstimateAmountKrw: bookings.rows[0].confirmed_amount, byMoveType: byMoveType.rows.map((row) => ({ moveType: row.move_type, intakes: row.intakes })) };
 }
+
+export function analyticsCsv(analytics) {
+  const lines = ['항목,값', `접수,${analytics.intakes}`, `예약,${analytics.bookings}`, `완료,${analytics.completed}`, `취소,${analytics.cancelled}`, `확정견적액,${analytics.confirmedEstimateAmountKrw}`, ...analytics.byMoveType.map((row) => `서비스:${row.moveType},${row.intakes}`)];
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
