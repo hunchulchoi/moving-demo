@@ -4,7 +4,7 @@ import { changeStaffRole, createSession, disableStaffAccount, findActiveSession,
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
 import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs";
-import { createReviewAttachmentUpload, getFeaturedReviews, getPublicReviewAttachment, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply } from "./reviews.mjs";
+import { createReviewAttachmentUpload, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -250,6 +250,18 @@ async function handlePublicReviewAttachmentDownload(response, client, reviewId, 
   sendJson(response, 200, { downloadUrl: await attachmentStorage.createDownloadUrl({ objectKey: attachment.objectKey, contentType: attachment.contentType }), contentType: attachment.contentType });
 }
 
+async function handlePublicReviewList(response, client, url) {
+  const rawHasPhoto = url.searchParams.get("hasPhoto");
+  if (rawHasPhoto !== null && !["true", "false"].includes(rawHasPhoto)) { const error = new Error("invalid photo filter"); error.code = "validation_error"; throw error; }
+  sendJson(response, 200, await listPublicReviews(client, { moveType: url.searchParams.get("moveType") ?? undefined, hasPhoto: rawHasPhoto === null ? undefined : rawHasPhoto === "true" }));
+}
+
+async function handlePublicReviewDetail(response, client, reviewId) {
+  const review = await getPublicReviewDetail(client, reviewId);
+  if (!review) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
+  sendJson(response, 200, review);
+}
+
 async function handleAdminReviewStatus(request, response, client, reviewId) {
   const session = await requireStaff(request, response, client); if (!session) return;
   await updateReviewStatus(client, reviewId, await readJson(request), { actorStaffAccountId: session.staffAccountId });
@@ -399,7 +411,9 @@ export function createServer({ client, attachmentStorage }) {
     const publicReviewAttachmentMatch = url.pathname.match(/^\/api\/v1\/public\/reviews\/(\d+)\/attachments\/(\d+)$/);
     if (request.method === "GET" && publicReviewAttachmentMatch) { handlePublicReviewAttachmentDownload(response, client, Number(publicReviewAttachmentMatch[1]), Number(publicReviewAttachmentMatch[2]), attachmentStorage).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/public/reviews/featured") { getFeaturedReviews(client).then((reviews) => sendJson(response, 200, reviews)).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
-    if (request.method === "GET" && url.pathname === "/api/v1/public/reviews") { listPublicReviews(client).then((reviews) => sendJson(response, 200, reviews)).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const publicReviewDetailMatch = url.pathname.match(/^\/api\/v1\/public\/reviews\/(\d+)$/);
+    if (request.method === "GET" && publicReviewDetailMatch) { handlePublicReviewDetail(response, client, Number(publicReviewDetailMatch[1])).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "GET" && url.pathname === "/api/v1/public/reviews") { handlePublicReviewList(response, client, url).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     sendJson(response, 404, { error: { code: "not_found" } });
   });
 }

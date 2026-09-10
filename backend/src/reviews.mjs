@@ -42,15 +42,34 @@ export async function submitReview(client, token, input, { now = new Date() } = 
   } catch (error) { await client.query("ROLLBACK"); if (error.code === "23505") error.code = "review_exists"; throw error; }
 }
 function maskName(name) { return name.length <= 1 ? "*" : `${name[0]}*${name.at(-1)}`; }
-export async function listPublicReviews(client) {
+export async function listPublicReviews(client, { moveType, hasPhoto } = {}) {
+  if (moveType !== undefined && !['household', 'studio', 'office', 'storage'].includes(moveType)) { const error = new Error('invalid move type'); error.code = 'validation_error'; throw error; }
+  if (hasPhoto !== undefined && typeof hasPhoto !== 'boolean') { const error = new Error('invalid photo filter'); error.code = 'validation_error'; throw error; }
   const reviews = await client.query(
     `SELECT r.rating, r.body, c.full_name, i.move_type, i.origin_summary
        FROM review r JOIN booking b ON b.id = r.booking_id JOIN estimate e ON e.id = b.estimate_id
        JOIN intake i ON i.id = e.intake_id JOIN customer c ON c.id = i.customer_id
       WHERE r.status = 'published' AND r.consented_for_publication = true
+        AND ($1::text IS NULL OR i.move_type = $1)
+        AND ($2::boolean IS NULL OR $2 = EXISTS (SELECT 1 FROM review_attachment ra JOIN attachment a ON a.id = ra.attachment_id WHERE ra.review_id = r.id AND a.deleted_at IS NULL))
       ORDER BY r.created_at DESC, r.id DESC`,
+    [moveType ?? null, hasPhoto ?? null],
   );
   return reviews.rows.map((review) => ({ rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }));
+}
+export async function getPublicReviewDetail(client, reviewId) {
+  const result = await client.query(
+    `SELECT r.id, r.rating, r.body, r.created_at, c.full_name, i.move_type, i.origin_summary, reply.body AS reply_body
+       FROM review r JOIN booking b ON b.id = r.booking_id JOIN estimate e ON e.id = b.estimate_id
+       JOIN intake i ON i.id = e.intake_id JOIN customer c ON c.id = i.customer_id
+       LEFT JOIN review_admin_reply reply ON reply.review_id = r.id
+      WHERE r.id = $1 AND r.status = 'published' AND r.consented_for_publication = true`,
+    [reviewId],
+  );
+  if (!result.rowCount) return null;
+  const review = result.rows[0];
+  const photos = await client.query("SELECT a.id, a.content_type FROM review_attachment ra JOIN attachment a ON a.id=ra.attachment_id WHERE ra.review_id=$1 AND a.deleted_at IS NULL ORDER BY a.id", [reviewId]);
+  return { id: review.id, rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary, createdAt: review.created_at.toISOString(), adminReply: review.reply_body ?? null, photos: photos.rows.map((photo) => ({ id: photo.id, contentType: photo.content_type })) };
 }
 function toPublicReview(review) { return { rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }; }
 export async function getFeaturedReviews(client) {
