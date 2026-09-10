@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import test from "node:test";
+import { createServer } from "../server.mjs";
+
+async function withServer(run) {
+  const server = createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    await run(base);
+  } finally {
+    server.close();
+    await once(server, "close");
+  }
+}
+
+async function json(res) {
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+test("GET /api/addresses returns matching serviceable results", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/addresses?query=${encodeURIComponent("강남")}`);
+    assert.equal(res.status, 200);
+    const body = await json(res);
+    assert.ok(Array.isArray(body.results));
+    assert.ok(body.results.length > 0);
+    assert.ok(body.results.every((r) => r.label.includes("강남") || r.id.includes("gangnam")));
+    assert.equal(typeof body.results[0].serviceable, "boolean");
+  });
+});
+
+test("GET /api/addresses returns empty list when no match", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/addresses?query=zzzz-no-match`);
+    assert.equal(res.status, 200);
+    const body = await json(res);
+    assert.deepEqual(body.results, []);
+  });
+});
+
+test("POST /api/estimates/preview returns mock price without contact", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/estimates/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "s",
+        originId: "addr_seoul_gangnam_1",
+        destinationId: "addr_seoul_mapo_1",
+        moveDate: "2026-10-01",
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = await json(res);
+    assert.equal(body.price.isMock, true);
+    assert.equal(body.price.currency, "KRW");
+    assert.ok(body.price.min > 0);
+    assert.ok(body.price.max >= body.price.min);
+    assert.match(body.price.disclaimer, /데모|모의|실제/);
+    assert.ok(Array.isArray(body.factors));
+    assert.equal(body.phone, undefined);
+  });
+});
+
+test("POST /api/estimates/preview rejects invalid enum", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/estimates/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "yacht",
+        moveSize: "s",
+        originId: "addr_seoul_gangnam_1",
+        destinationId: "addr_seoul_mapo_1",
+        moveDate: null,
+      }),
+    });
+    assert.equal(res.status, 422);
+    const body = await json(res);
+    assert.equal(body.error.code, "validation_error");
+    assert.ok(body.error.fields.moveType);
+  });
+});
+
+test("POST /api/estimates creates estimate without echoing phone", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "household",
+        moveSize: "m",
+        originId: "addr_seoul_gangnam_1",
+        destinationId: "addr_seoul_mapo_1",
+        moveDate: "2026-10-02",
+        name: "홍길동",
+        phone: "01012345678",
+        consentVersion: "2026-09-08",
+        idempotencyKey: "key-create-1",
+      }),
+    });
+    assert.equal(res.status, 201);
+    const body = await json(res);
+    assert.match(body.estimateId, /^est_/);
+    assert.equal(body.status, "received");
+    assert.equal(body.price.isMock, true);
+    assert.ok(Array.isArray(body.nextSteps));
+    assert.equal(body.phone, undefined);
+    assert.ok(!JSON.stringify(body).includes("01012345678"));
+  });
+});
+
+test("POST /api/estimates is idempotent by idempotencyKey", async () => {
+  await withServer(async (base) => {
+    const payload = {
+      moveType: "studio",
+      moveSize: "xs",
+      originId: "addr_seoul_gangnam_1",
+      destinationId: "addr_seoul_mapo_1",
+      moveDate: null,
+      name: "김데모",
+      phone: "01099998888",
+      consentVersion: "2026-09-08",
+      idempotencyKey: "key-idem-1",
+    };
+    const first = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const second = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+    const a = await json(first);
+    const b = await json(second);
+    assert.deepEqual(a, b);
+  });
+});
+
+test("POST /api/estimates rejects unserviceable address", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "s",
+        originId: "addr_busan_haeundae_1",
+        destinationId: "addr_seoul_mapo_1",
+        moveDate: "2026-10-01",
+        name: "박불가",
+        phone: "01011112222",
+        consentVersion: "2026-09-08",
+        idempotencyKey: "key-unserviceable-1",
+      }),
+    });
+    assert.equal(res.status, 422);
+    const body = await json(res);
+    assert.equal(body.error.code, "unserviceable");
+  });
+});
