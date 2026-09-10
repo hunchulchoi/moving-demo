@@ -157,3 +157,33 @@ integration("lets an administrator disable a staff account with an audit record"
     reason: "offboarded",
   }]);
 });
+
+integration("lets an administrator change a staff role with an audit record", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows } = await client.query(
+    `INSERT INTO staff_account (email, password_hash, role)
+     VALUES ($1, $2, $3), ($4, $5, $6)
+     RETURNING id, role`,
+    ["admin-role@example.test", "hash", "admin", "target-role@example.test", "hash", "operator"],
+  );
+  const admin = rows.find((staff) => staff.role === "admin");
+  const target = rows.find((staff) => staff.role === "operator");
+  const adminToken = await createSession(client, admin.id);
+
+  const response = await fetch(`${base}/api/v1/admin/staff/${target.id}/role`, {
+    method: "PATCH",
+    headers: { cookie: `session=${adminToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ role: "admin", reason: "promoted" }),
+  });
+  const role = await client.query("SELECT role FROM staff_account WHERE id = $1", [target.id]);
+  const audit = await client.query("SELECT action, reason, before_data, after_data FROM audit_event");
+
+  assert.equal(response.status, 204);
+  assert.equal(role.rows[0].role, "admin");
+  assert.deepEqual(audit.rows, [{
+    action: "staff.role_changed",
+    reason: "promoted",
+    before_data: { role: "operator" },
+    after_data: { role: "admin" },
+  }]);
+});

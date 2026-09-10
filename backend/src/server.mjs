@@ -1,6 +1,6 @@
 import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
-import { createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
+import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -84,6 +84,30 @@ async function handleStaffDeactivate(request, response, client, staffAccountId) 
   response.end();
 }
 
+async function handleStaffRoleChange(request, response, client, staffAccountId) {
+  const session = await findActiveSession(client, sessionToken(request.headers.cookie));
+  if (!session) {
+    sendJson(response, 401, { error: { code: "unauthenticated" } });
+    return;
+  }
+  if (session.role !== "admin") {
+    sendJson(response, 403, { error: { code: "forbidden" } });
+    return;
+  }
+  const body = await readJson(request);
+  if (!["admin", "operator"].includes(body.role) || typeof body.reason !== "string" || !body.reason.trim()) {
+    sendJson(response, 422, { error: { code: "validation_error" } });
+    return;
+  }
+  await changeStaffRole(client, staffAccountId, {
+    actorStaffAccountId: session.staffAccountId,
+    role: body.role,
+    reason: body.reason.trim(),
+  });
+  response.writeHead(204);
+  response.end();
+}
+
 async function handleStaffList(request, response, client) {
   const session = await findActiveSession(client, sessionToken(request.headers.cookie));
   if (!session) {
@@ -126,6 +150,13 @@ export function createServer({ client }) {
     const deactivateMatch = url.pathname.match(/^\/api\/v1\/admin\/staff\/(\d+)\/deactivate$/);
     if (request.method === "PATCH" && deactivateMatch) {
       handleStaffDeactivate(request, response, client, Number(deactivateMatch[1])).catch(() => {
+        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      });
+      return;
+    }
+    const roleMatch = url.pathname.match(/^\/api\/v1\/admin\/staff\/(\d+)\/role$/);
+    if (request.method === "PATCH" && roleMatch) {
+      handleStaffRoleChange(request, response, client, Number(roleMatch[1])).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
       });
       return;

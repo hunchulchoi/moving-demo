@@ -76,3 +76,37 @@ export async function disableStaffAccount(client, staffAccountId, {
     throw error;
   }
 }
+
+export async function changeStaffRole(client, staffAccountId, {
+  actorStaffAccountId,
+  role,
+  reason,
+  now = new Date(),
+}) {
+  await client.query("BEGIN");
+  try {
+    const { rows: [staff] } = await client.query(
+      "SELECT role FROM staff_account WHERE id = $1 FOR UPDATE",
+      [staffAccountId],
+    );
+    if (!staff) {
+      const error = new Error("staff account not found");
+      error.code = "not_found";
+      throw error;
+    }
+    await client.query(
+      "UPDATE staff_account SET role = $2, updated_at = $3 WHERE id = $1",
+      [staffAccountId, role, now],
+    );
+    await client.query(
+      `INSERT INTO audit_event (
+        actor_staff_account_id, action, entity_type, entity_id, reason, before_data, after_data
+      ) VALUES ($1, 'staff.role_changed', 'staff_account', $2, $3, $4, $5)`,
+      [actorStaffAccountId, staffAccountId, reason, { role: staff.role }, { role }],
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
