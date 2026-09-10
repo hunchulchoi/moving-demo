@@ -22,3 +22,14 @@ export async function submitReview(client, token, input, { now = new Date() } = 
     await client.query("COMMIT"); return { status: "pending" };
   } catch (error) { await client.query("ROLLBACK"); if (error.code === "23505") error.code = "review_exists"; throw error; }
 }
+function maskName(name) { return name.length <= 1 ? "*" : `${name[0]}*${name.at(-1)}`; }
+export async function listPublicReviews(client) {
+  const reviews = await client.query(
+    `SELECT r.rating, r.body, c.full_name, i.move_type, i.origin_summary
+       FROM review r JOIN booking b ON b.id = r.booking_id JOIN estimate e ON e.id = b.estimate_id
+       JOIN intake i ON i.id = e.intake_id JOIN customer c ON c.id = i.customer_id
+      WHERE r.status = 'published' AND r.consented_for_publication = true
+      ORDER BY r.created_at DESC, r.id DESC`,
+  );
+  return reviews.rows.map((review) => ({ rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }));
+}

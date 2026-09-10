@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { issueReviewToken, resolveReviewToken, revokeReviewToken, submitReview } from "../src/reviews.mjs";
+import { issueReviewToken, listPublicReviews, resolveReviewToken, revokeReviewToken, submitReview } from "../src/reviews.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
 const line = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env"), "utf8").split(/\r?\n/).find((v) => v.startsWith("DATABASE_URL="));
@@ -28,4 +28,11 @@ integration("creates one pending review from a valid token and preserves publica
   const token=await issueReviewToken(client,booking.id,{actorStaffAccountId:null}); const review=await submitReview(client,token,{rating:5,body:'친절했습니다',consentedForPublication:true});
   await assert.rejects(submitReview(client,token,{rating:5,body:'중복',consentedForPublication:true}),(error)=>error.code==='review_exists');
   assert.deepEqual(review,{status:'pending'}); const stored=await client.query("SELECT rating, body, consented_for_publication, status FROM review"); assert.deepEqual(stored.rows,[{rating:5,body:'친절했습니다',consented_for_publication:true,status:'pending'}]);
+});
+
+integration("lists only consented published reviews without contact data", async (t) => {
+  const schema=`backend_test_${randomUUID().replaceAll("-","")}`; const client=new pg.Client({connectionString:databaseUrl}); await client.connect(); await client.query(`CREATE SCHEMA "${schema}"`); await client.query(`SET search_path TO "${schema}"`); await runMigrations(client); t.after(async()=>{await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await client.end();});
+  const {rows:[customer]}=await client.query("INSERT INTO customer (full_name, phone) VALUES ('홍길동','01099998888') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo,move_type,origin_summary) VALUES ($1,'completed','INT-PUB-1',false,'household','서울 강남구') RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1000) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]);
+  await client.query("INSERT INTO review (booking_id,rating,body,consented_for_publication,status) VALUES ($1,5,'공개 후기',true,'published')",[booking.id]);
+  const reviews=await listPublicReviews(client); assert.deepEqual(reviews,[{rating:5,body:'공개 후기',customerName:'홍*동',moveType:'household',originSummary:'서울 강남구'}]); assert.equal(JSON.stringify(reviews).includes('01099998888'),false);
 });
