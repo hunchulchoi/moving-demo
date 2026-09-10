@@ -167,6 +167,8 @@ integration("assigns staff and returns consultation notes with history", async (
   assert.equal(detail.assignee.email, "assignee@example.test");
   assert.deepEqual(detail.notes, [{ body: "오전 통화 후 견적 범위 안내", author: { id: staff[0].id, email: "actor@example.test" } }]);
   assert.deepEqual(detail.history.map((event) => event.action), ["intake.assigned", "intake.note_added"]);
+  assert.deepEqual(detail.history[0].actor, { id: staff[0].id, email: "actor@example.test" });
+  assert.equal(typeof detail.history[0].createdAt, "string");
   assert.deepEqual(detail.attachments.map((attachment) => ({ purpose: attachment.purpose, contentType: attachment.contentType })), [{ purpose: "field_report", contentType: "image/jpeg" }]);
   assert.equal(JSON.stringify(detail.attachments).includes("object_key"), false);
 });
