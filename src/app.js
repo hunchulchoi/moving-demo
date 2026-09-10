@@ -103,6 +103,20 @@ const selectedAddress = (data) => {
   return data.jibunAddress || data.address;
 };
 
+const lockScroll = () => {
+  document.documentElement.classList.add("modal-open");
+  document.body.classList.add("modal-open");
+  document.documentElement.style.overflow = "hidden";
+  document.body.style.overflow = "hidden";
+};
+
+const unlockScroll = () => {
+  document.documentElement.classList.remove("modal-open");
+  document.body.classList.remove("modal-open");
+  document.documentElement.style.overflow = "";
+  document.body.style.overflow = "";
+};
+
 const openPostcode = (targetName) => {
   const target = form.elements[targetName];
   if (!window.kakao?.Postcode) {
@@ -113,6 +127,7 @@ const openPostcode = (targetName) => {
 
   activeAddressTarget = targetName;
   postcodeContainer.replaceChildren();
+  lockScroll();
   postcodeDialog.showModal();
   new window.kakao.Postcode({
     oncomplete(data) {
@@ -122,7 +137,11 @@ const openPostcode = (targetName) => {
       form.elements[`${activeAddressTarget}Detail`].focus();
       setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.");
     },
-    onresize(size) { postcodeContainer.style.height = `${size.height}px`; },
+    onresize(size) {
+      if (window.innerWidth > 700) {
+        postcodeContainer.style.height = `${Math.min(size.height, 620)}px`;
+      }
+    },
     width: "100%",
     height: "100%",
   }).embed(postcodeContainer);
@@ -186,11 +205,53 @@ form.addEventListener("click", (event) => {
 });
 
 postcodeDialog.addEventListener("click", (event) => {
-  if (event.target.dataset.action === "close-postcode") postcodeDialog.close();
+  if (event.target.dataset.action === "close-postcode" || event.target === postcodeDialog) {
+    postcodeDialog.close();
+  }
 });
+
+postcodeDialog.addEventListener("close", () => {
+  unlockScroll();
+});
+
+postcodeDialog.addEventListener("wheel", (event) => {
+  if (event.target === postcodeDialog) event.preventDefault();
+}, { passive: false });
+
+postcodeDialog.addEventListener("touchmove", (event) => {
+  if (event.target === postcodeDialog) event.preventDefault();
+}, { passive: false });
 
 restoreDraft();
 render();
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const header = document.querySelector(".site-header");
+const progressBar = document.querySelector(".scroll-progress");
+const revealNodes = document.querySelectorAll(".reveal, .reveal-left, .reveal-scale");
+
+const syncScrollChrome = () => {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const ratio = max > 0 ? window.scrollY / max : 0;
+  if (progressBar) progressBar.style.transform = `scaleX(${Math.min(1, Math.max(0, ratio))})`;
+  header?.classList.toggle("is-scrolled", window.scrollY > 8);
+};
+
+if (!reduceMotion && "IntersectionObserver" in window) {
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("is-visible");
+      observer.unobserve(entry.target);
+    });
+  }, { threshold: 0.16, rootMargin: "0px 0px -8% 0px" });
+  revealNodes.forEach((node) => observer.observe(node));
+} else {
+  revealNodes.forEach((node) => node.classList.add("is-visible"));
+}
+
+syncScrollChrome();
+window.addEventListener("scroll", syncScrollChrome, { passive: true });
 
 window.MovingEstimate = {
   getState: () => Object.fromEntries(new FormData(form)),

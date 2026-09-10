@@ -29,51 +29,109 @@
     <script type="module" src="app.js?v=__APP_VERSION__"></script>
   </head>
   <body>
+    <div class="scroll-progress" aria-hidden="true"></div>
     <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
     <header class="site-header">
-      <a class="brand" href="#main-content" aria-label="옮김 홈">옮김</a>
+      <a class="brand" href="#main-content" aria-label="옮김 홈">
+        <img class="brand-logo" src="favicon-ongim.png" alt="" width="38" height="38">
+        <span class="brand-text">
+          <span class="brand-name">옮김</span>
+          <span class="brand-badge">이사</span>
+        </span>
+      </a>
       <a class="header-cta" href="#estimate-flow">견적 시작</a>
     </header>
     <main id="main-content" tabindex="-1">
       <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <h1 id="hero-title">내 이사 조건부터<br>차분하게 확인하세요.</h1>
-          <p>원룸부터 가정, 보관, 소형 사무실까지. 필요한 정보만 먼저 확인하고 상담을 준비합니다.</p>
+        <div class="hero-copy reveal-left">
+          <h1 id="hero-title">
+            <span class="hero-line"><span class="hero-word">내</span> <span class="hero-word">이사</span> <span class="hero-word">조건부터</span></span>
+            <span class="hero-line"><span class="hero-word">빠르게</span> <span class="hero-word">확인하세요.</span></span>
+          </h1>
+          <p class="hero-lead">원룸부터 가정, 보관, 소형 사무실까지. 필요한 정보만 먼저 확인하고 상담을 준비합니다.</p>
           <a class="button button-primary" href="#estimate-flow">이사 견적 시작하기</a>
         </div>
-        <img class="hero-mascot" src="mascot-ongim.png" alt="체크리스트를 든 옮김 이사 마스코트">
+        <img class="hero-mascot reveal-scale" src="mascot-ongim.png" alt="체크리스트를 든 옮김 이사 마스코트">
       </section>
       <section class="proof" aria-label="서비스 원칙">
-        <p><strong>조건부터</strong><span>개인정보는 상담 직전에</span></p>
-        <p><strong>과정까지</strong><span>견적 뒤 다음 절차를 안내</span></p>
-        <p><strong>기준까지</strong><span>보장 범위와 예외를 공개</span></p>
+        <ol class="proof-flow stagger">
+          <li class="proof-step reveal">
+            <span class="proof-index" aria-hidden="true">01</span>
+            <span class="proof-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="8" y="6" width="32" height="36" rx="6" stroke="currentColor" stroke-width="2.5"/><path d="M16 18h16M16 26h12M16 34h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="34" cy="34" r="9" fill="#fff9f2" stroke="#f26a4f" stroke-width="2.5"/><path d="M30.5 34.2l2.2 2.2 4.8-5" stroke="#f26a4f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <strong>조건부터</strong>
+            <span>개인정보는 상담 직전에</span>
+          </li>
+          <li class="proof-step reveal">
+            <span class="proof-index" aria-hidden="true">02</span>
+            <span class="proof-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="24" r="5" stroke="currentColor" stroke-width="2.5"/><circle cx="36" cy="12" r="5" stroke="#f26a4f" stroke-width="2.5"/><circle cx="36" cy="36" r="5" stroke="currentColor" stroke-width="2.5"/><path d="M17 22l14-8M17 26l14 8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+            </span>
+            <strong>과정까지</strong>
+            <span>견적 뒤 다음 절차를 안내</span>
+          </li>
+          <li class="proof-step reveal">
+            <span class="proof-index" aria-hidden="true">03</span>
+            <span class="proof-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M24 6l14 6v10c0 9.5-6.2 16.8-14 20-7.8-3.2-14-10.5-14-20V12l14-6z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M18.5 24.5l4.2 4.2 7.8-8.2" stroke="#f26a4f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <strong>기준까지</strong>
+            <span>보장 범위와 예외를 공개</span>
+          </li>
+        </ol>
       </section>
-      <section class="section" aria-labelledby="services-title">
+      <section class="section reveal" aria-labelledby="services-title">
         <h2 id="services-title">내 상황에 맞는 이사</h2>
-        <div class="service-grid">
-          <article><h3>원룸·소형 이사</h3><p>짐량과 이동 거리부터 간단하게 확인합니다.</p><a href="#estimate-flow">조건 확인하기</a></article>
-          <article><h3>가정 이사</h3><p>방 수와 가구, 작업 범위를 함께 살핍니다.</p><a href="#estimate-flow">조건 확인하기</a></article>
-          <article><h3>보관 이사</h3><p>보관 기간과 출고 일정을 상담 전에 정리합니다.</p><a href="#estimate-flow">조건 확인하기</a></article>
-          <article><h3>소형 사무실 이사</h3><p>업무 중단을 줄이는 일정과 장비 조건을 확인합니다.</p><a href="#estimate-flow">조건 확인하기</a></article>
+        <div class="service-grid stagger">
+          <article class="reveal">
+            <h3><span class="service-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>원룸·소형 이사</h3><p>짐량과 이동 거리부터 간단하게 확인합니다.</p><a href="#estimate-flow">조건 확인하기</a>
+          </article>
+          <article class="reveal">
+            <h3><span class="service-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M4 18v2"/><path d="M20 18v2"/><path d="M12 4v9"/></svg></span>가정 이사</h3><p>방 수와 가구, 작업 범위를 함께 살핍니다.</p><a href="#estimate-flow">조건 확인하기</a>
+          </article>
+          <article class="reveal">
+            <h3><span class="service-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></svg></span>보관 이사</h3><p>보관 기간과 출고 일정을 상담 전에 정리합니다.</p><a href="#estimate-flow">조건 확인하기</a>
+          </article>
+          <article class="reveal">
+            <h3><span class="service-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg></span>소형 사무실 이사</h3><p>업무 중단을 줄이는 일정과 장비 조건을 확인합니다.</p><a href="#estimate-flow">조건 확인하기</a>
+          </article>
         </div>
       </section>
-      <section class="section split" aria-labelledby="factors-title">
+      <section class="section split reveal" aria-labelledby="factors-title">
         <div><h2 id="factors-title">비용을 바꾸는 조건</h2><p>이사 유형, 짐량, 출발·도착 지역, 일정, 작업 환경에 따라 상담 내용이 달라집니다. 먼저 조건을 확인하면 필요한 다음 단계를 더 정확히 안내할 수 있습니다.</p></div>
         <ol><li>이사 유형과 짐 규모</li><li>출발·도착 지역</li><li>희망 일정과 시간대</li><li>엘리베이터·사다리차 등 작업 환경</li></ol>
       </section>
-      <section class="section process" aria-labelledby="process-title">
+      <section class="section process reveal" aria-labelledby="process-title">
         <h2 id="process-title">이용 절차</h2>
         <ol><li><strong>조건 확인</strong><span>유형·규모·지역·일정</span></li><li><strong>상담 준비</strong><span>필요한 추가 조건 안내</span></li><li><strong>견적 안내</strong><span>서비스 범위와 절차 확인</span></li><li><strong>이사 진행</strong><span>일정과 현장 조건 재확인</span></li></ol>
       </section>
-      <section class="section cases" aria-labelledby="cases-title">
+      <section class="section cases reveal" aria-labelledby="cases-title">
         <h2 id="cases-title">최근 작업 사례</h2>
         <p>실제 운영 데이터가 연결되면 날짜·지역·서비스 유형·검수 기준을 함께 표시합니다.</p>
-        <div class="case-grid"><article><p>원룸 이사</p><h3>짐량과 일정에 맞춰 상담을 준비한 사례</h3><span>사례 정보 준비 중</span></article><article><p>가정 이사</p><h3>작업 환경을 미리 확인한 상담 사례</h3><span>사례 정보 준비 중</span></article></div>
+        <div class="case-grid stagger"><article class="reveal"><p>원룸 이사</p><h3>짐량과 일정에 맞춰 상담을 준비한 사례</h3><span>사례 정보 준비 중</span></article><article class="reveal"><p>가정 이사</p><h3>작업 환경을 미리 확인한 상담 사례</h3><span>사례 정보 준비 중</span></article></div>
       </section>
-      <section class="section policy" aria-labelledby="policy-title"><h2 id="policy-title">보장과 품질 기준</h2><p>실제 운영 정책이 확정되면 적용 범위, 예외, 접수 기한, 책임 주체를 이곳에 명확히 제공합니다. 확인되지 않은 보장 금액이나 보험 조건은 약속하지 않습니다.</p><a href="#estimate-flow">상담 전 조건 확인하기</a></section>
-      <section class="section faq" aria-labelledby="faq-title"><h2 id="faq-title">자주 묻는 질문</h2><details><summary>포장이사와 반포장은 어떻게 다른가요?</summary><p>작업 범위와 필요한 준비를 상담 전에 안내합니다.</p></details><details><summary>정확한 비용은 언제 알 수 있나요?</summary><p>입력 조건과 작업 환경을 확인한 뒤 안내합니다.</p></details><details><summary>날짜가 아직 정해지지 않았어도 시작할 수 있나요?</summary><p>희망 시점 또는 미정 상태로 조건을 먼저 확인할 수 있습니다.</p></details></section>
-      <section class="section expansion" aria-labelledby="expansion-title"><h2 id="expansion-title">이사 전후에도 필요한 서비스</h2><p>입주청소, 인터넷, 렌탈은 이사 일정과 필요한 시점에 맞춰 안내할 예정입니다.</p></section>
-      <section id="estimate-flow" class="estimate-shell" aria-labelledby="estimate-title">
+      <section class="section policy reveal" aria-labelledby="policy-title"><h2 id="policy-title">보장과 품질 기준</h2><p>실제 운영 정책이 확정되면 적용 범위, 예외, 접수 기한, 책임 주체를 이곳에 명확히 제공합니다. 확인되지 않은 보장 금액이나 보험 조건은 약속하지 않습니다.</p><a href="#estimate-flow">상담 전 조건 확인하기</a></section>
+      <section class="section faq reveal" aria-labelledby="faq-title"><h2 id="faq-title">자주 묻는 질문</h2><details><summary>포장이사와 반포장은 어떻게 다른가요?</summary><p>작업 범위와 필요한 준비를 상담 전에 안내합니다.</p></details><details><summary>정확한 비용은 언제 알 수 있나요?</summary><p>입력 조건과 작업 환경을 확인한 뒤 안내합니다.</p></details><details><summary>날짜가 아직 정해지지 않았어도 시작할 수 있나요?</summary><p>희망 시점 또는 미정 상태로 조건을 먼저 확인할 수 있습니다.</p></details></section>
+      <section class="section expansion reveal" aria-labelledby="expansion-title">
+        <h2 id="expansion-title">이사 전후에도 필요한 서비스</h2>
+        <p>이사 일정과 필요한 시점에 맞춰 같이 안내할 예정입니다.</p>
+        <div class="expansion-grid stagger">
+          <article class="reveal">
+            <h3><span class="service-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/></svg></span>입주청소</h3>
+            <p>짐 정리 뒤 바로 생활할 수 있게 입주 전후 청소를 맞춰 안내합니다.</p>
+          </article>
+          <article class="reveal">
+            <h3><span class="service-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg></span>인터넷</h3>
+            <p>이사 당일부터 쓸 수 있게 개통 일정과 이전 절차를 먼저 확인합니다.</p>
+          </article>
+          <article class="reveal">
+            <h3><span class="service-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/><path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H7v-2a2 2 0 0 0-4 0Z"/><path d="M5 18v2"/><path d="M19 18v2"/></svg></span>렌탈</h3>
+            <p>가전·가구가 비는 기간을 줄이도록 필요한 렌탈만 골라 안내합니다.</p>
+          </article>
+        </div>
+      </section>
+      <section id="estimate-flow" class="estimate-shell reveal" aria-labelledby="estimate-title">
         <h2 id="estimate-title">이사 조건 확인</h2>
         <p id="estimate-progress" aria-live="polite">1/5 · 이사 조건을 알려주세요.</p>
         <p>입력한 이사 조건은 현재 브라우저 탭에서만 잠시 유지됩니다. 이름·전화번호·동의 내용은 저장하지 않습니다.</p>
@@ -86,7 +144,7 @@
           <p class="form-error" id="form-error" role="alert"></p><p id="form-status" aria-live="polite"></p><div class="form-actions"><button type="button" data-action="back" hidden>이전</button><button type="button" data-action="next">다음</button><button type="button" data-action="reset" hidden>처음부터 다시 확인</button></div>
         </form>
         <dialog id="postcode-dialog" aria-labelledby="postcode-title">
-          <div class="postcode-dialog-header"><div><h3 id="postcode-title">주소 검색</h3><p>도로명, 지번, 건물명으로 검색할 수 있어요.</p></div><button type="button" data-action="close-postcode" aria-label="주소 검색 닫기">닫기</button></div>
+          <div class="postcode-dialog-header"><h3 id="postcode-title">주소 검색</h3><button type="button" data-action="close-postcode" aria-label="주소 검색 닫기">닫기</button></div>
           <div id="postcode-container" aria-live="polite"></div>
         </dialog>
       </section>
