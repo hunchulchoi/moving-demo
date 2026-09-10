@@ -10,6 +10,9 @@ export async function getAnalytics(client, { from, to }) {
 }
 
 export function analyticsCsv(analytics) {
-  const lines = ['항목,값', `접수,${analytics.intakes}`, `예약,${analytics.bookings}`, `완료,${analytics.completed}`, `취소,${analytics.cancelled}`, `확정견적액,${analytics.confirmedEstimateAmountKrw}`, ...analytics.byMoveType.map((row) => `서비스:${row.moveType},${row.intakes}`), ...(analytics.byOriginRegion ?? []).map((row) => `지역:${row.originRegion},${row.intakes}`)];
+  const safeText = (value) => { const text = String(value ?? ''); return /^[=+\-@]/.test(text) ? `'${text}` : text; };
+  const cell = (value) => { const text = safeText(value); return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text; };
+  const row = (...values) => values.map(cell).join(',');
+  const lines = [row('항목','값'), row('접수',analytics.intakes), row('예약',analytics.bookings), row('완료',analytics.completed), row('취소',analytics.cancelled), row('확정견적액',analytics.confirmedEstimateAmountKrw), ...analytics.byMoveType.map((item) => row(`서비스:${safeText(item.moveType)}`,item.intakes)), ...(analytics.byOriginRegion ?? []).map((item) => row(`지역:${safeText(item.originRegion)}`,item.intakes))];
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
