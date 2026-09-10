@@ -103,7 +103,10 @@ const selectedAddress = (data) => {
   return data.jibunAddress || data.address;
 };
 
+let savedScrollY = 0;
+
 const lockScroll = () => {
+  savedScrollY = window.scrollY;
   document.documentElement.classList.add("modal-open");
   document.body.classList.add("modal-open");
   document.documentElement.style.overflow = "hidden";
@@ -115,6 +118,9 @@ const unlockScroll = () => {
   document.body.classList.remove("modal-open");
   document.documentElement.style.overflow = "";
   document.body.style.overflow = "";
+  if (typeof savedScrollY === "number") {
+    window.scrollTo({ top: savedScrollY, behavior: "instant" });
+  }
 };
 
 const openPostcode = (targetName) => {
@@ -134,7 +140,13 @@ const openPostcode = (targetName) => {
       target.value = selectedAddress(data);
       target.dispatchEvent(new Event("input", { bubbles: true }));
       postcodeDialog.close();
-      form.elements[`${activeAddressTarget}Detail`].focus();
+      setTimeout(() => {
+        const detailInput = form.elements[`${activeAddressTarget}Detail`];
+        if (detailInput) {
+          detailInput.focus({ preventScroll: true });
+          detailInput.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }, 0);
       setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.");
     },
     onresize(size) {
