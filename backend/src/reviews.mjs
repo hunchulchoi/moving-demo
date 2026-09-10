@@ -72,6 +72,12 @@ export async function getPublicReviewDetail(client, reviewId) {
   return { id: review.id, rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary, createdAt: review.created_at.toISOString(), adminReply: review.reply_body ?? null, photos: photos.rows.map((photo) => ({ id: photo.id, contentType: photo.content_type })) };
 }
 function toPublicReview(review) { return { rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }; }
+export async function getAdminReviewDetail(client, reviewId) {
+  const result = await client.query(`SELECT r.id, r.rating, r.body, r.status, r.consented_for_publication, r.created_at, b.id AS booking_id, c.full_name, c.phone, reply.body AS reply_body FROM review r JOIN booking b ON b.id=r.booking_id JOIN estimate e ON e.id=b.estimate_id JOIN intake i ON i.id=e.intake_id JOIN customer c ON c.id=i.customer_id LEFT JOIN review_admin_reply reply ON reply.review_id=r.id WHERE r.id=$1`, [reviewId]);
+  if (!result.rowCount) return null;
+  const review = result.rows[0]; const photos = await client.query("SELECT a.id,a.content_type,a.byte_size FROM review_attachment ra JOIN attachment a ON a.id=ra.attachment_id WHERE ra.review_id=$1 AND a.deleted_at IS NULL ORDER BY a.id", [reviewId]);
+  return { id: review.id, bookingId: review.booking_id, rating: review.rating, body: review.body, status: review.status, consentedForPublication: review.consented_for_publication, createdAt: review.created_at.toISOString(), customer: { fullName: review.full_name, phone: review.phone }, adminReply: review.reply_body ?? null, photos: photos.rows.map((photo) => ({ id: photo.id, contentType: photo.content_type, byteSize: photo.byte_size })) };
+}
 export async function getFeaturedReviews(client) {
   const reviews = await client.query(
     `SELECT r.rating, r.body, c.full_name, i.move_type, i.origin_summary
