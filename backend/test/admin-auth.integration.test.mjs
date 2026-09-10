@@ -10,6 +10,7 @@ import { hashPassword } from "../src/auth/passwords.mjs";
 import { createSession, findActiveSession } from "../src/auth/sessions.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 import { createServer } from "../src/server.mjs";
+import { issueReviewToken } from "../src/reviews.mjs";
 
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
 const databaseUrl = readDatabaseUrl();
@@ -219,6 +220,15 @@ integration("rejects malformed intake attachment metadata with 422", async (t) =
   const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'consulting', 'INT-UPLOAD-INVALID', false) RETURNING id", [customer.id]);
   const response = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/attachments`, { method: "POST", headers: { cookie: `session=${await createSession(client, operator.id)}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "unknown", contentType: "", byteSize: 0, checksumSha256: "bad" }) });
   assert.equal(response.status, 422);
+});
+
+integration("submits a public review through an opaque token without exposing booking data", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('후기 HTTP', '01078787878') RETURNING id"); const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'completed','INT-REV-HTTP',false) RETURNING id",[customer.id]); const { rows: [estimate] } = await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1000) RETURNING id",[intake.id]); const { rows: [booking] } = await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]);
+  const token = await issueReviewToken(client, booking.id, { actorStaffAccountId: null });
+  const response = await fetch(`${base}/api/v1/public/review-tokens/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rating: 5, body: "좋았습니다", consentedForPublication: true }) });
+  const body = await response.json();
+  assert.equal(response.status, 201); assert.equal(body.status, "pending"); assert.equal(JSON.stringify(body).includes("01078787878"), false);
 });
 
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
