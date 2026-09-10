@@ -187,6 +187,19 @@ integration("lets an operator create an accepted estimate and its booking", asyn
   assert.equal(bookingBody.status, "scheduled");
 });
 
+integration("lets an operator read estimate version history", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [operator] } = await client.query("INSERT INTO staff_account (email, password_hash, role) VALUES ('estimate-history@example.test', 'hash', 'operator') RETURNING id");
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('이력 고객', '01011112222') RETURNING id");
+  const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'estimate_proposed', 'INT-EST-HISTORY', false) RETURNING id", [customer.id]);
+  const headers = { cookie: `session=${await createSession(client, operator.id)}`, "content-type": "application/json" };
+  await fetch(`${base}/api/v1/admin/intakes/${intake.id}/estimates`, { method: "POST", headers, body: JSON.stringify({ amountKrw: 100000, workConditions: {}, isMock: false, status: "draft" }) });
+  const response = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/estimates`, { headers });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.map((estimate) => estimate.version), [1]);
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");

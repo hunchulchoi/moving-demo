@@ -2,7 +2,7 @@ import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
-import { createBookingFromEstimate, createEstimateVersion } from "./estimates.mjs";
+import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -213,6 +213,11 @@ async function handleBookingCreate(request, response, client, estimateId) {
   sendJson(response, 201, booking);
 }
 
+async function handleEstimateHistory(request, response, client, intakeId) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  sendJson(response, 200, await listEstimateVersions(client, intakeId));
+}
+
 export function createServer({ client }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -305,6 +310,7 @@ export function createServer({ client }) {
     const detailMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)$/);
     if (request.method === "GET" && detailMatch) { handleIntakeDetail(request, response, client, Number(detailMatch[1])).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const estimateMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)\/estimates$/);
+    if (request.method === "GET" && estimateMatch) { handleEstimateHistory(request, response, client, Number(estimateMatch[1])).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "POST" && estimateMatch) { handleEstimateCreate(request, response, client, Number(estimateMatch[1])).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const bookingMatch = url.pathname.match(/^\/api\/v1\/admin\/estimates\/(\d+)\/booking$/);
     if (request.method === "POST" && bookingMatch) { handleBookingCreate(request, response, client, Number(bookingMatch[1])).catch((error) => { if (!response.headersSent && ["validation_error", "not_bookable"].includes(error.code)) sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent && error.code === "booking_exists") sendJson(response, 409, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
