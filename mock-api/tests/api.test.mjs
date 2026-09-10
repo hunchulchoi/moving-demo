@@ -10,7 +10,7 @@ async function withServer(run) {
   const { port } = server.address();
   const base = `http://127.0.0.1:${port}`;
   try {
-    await run(base);
+    await run(base, server);
   } finally {
     server.close();
     await once(server, "close");
@@ -169,3 +169,40 @@ test("POST /api/estimates rejects unserviceable address", async () => {
     assert.equal(body.error.code, "unserviceable");
   });
 });
+
+test("POST /api/estimates records consent timestamp, purpose, and excludes them from public output", async () => {
+  await withServer(async (base, serverInstance) => {
+    const res = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "s",
+        originId: "addr_seoul_gangnam_1",
+        destinationId: "addr_seoul_mapo_1",
+        moveDate: "2026-10-01",
+        name: "이지은",
+        phone: "01055554444",
+        consentVersion: "2026-09-08",
+        idempotencyKey: "key-consent-audit-1",
+      }),
+    });
+    assert.equal(res.status, 201);
+    const body = await json(res);
+
+    // Public response must not contain internal contact or consent details
+    assert.equal(body.receivedAt, undefined);
+    assert.equal(body.purpose, undefined);
+    assert.equal(body._contact, undefined);
+
+    // Internal audit record must verify consent timestamp and purpose
+    assert.ok(serverInstance.store, "server must expose store for internal audit");
+    const audit = serverInstance.store.getAuditRecord(body.estimateId);
+    assert.ok(audit, "audit record must exist");
+    assert.match(audit.receivedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(audit.purpose, "이사 견적 및 상담 안내");
+    assert.equal(audit.consentVersion, "2026-09-08");
+    assert.equal(audit.hasPhone, true);
+  });
+});
+

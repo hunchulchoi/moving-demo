@@ -281,17 +281,80 @@ p {
 .estimate-shell .check input { min-height: 20px; width: 20px; }
 .address-guidance { margin: -8px 0 4px; font-size: .95rem; }
 .date-input-wrap { display: grid; gap: 8px; }
-.date-badge {
-  display: inline-flex;
+.date-picker-box {
+  position: relative;
+  display: flex;
   align-items: center;
-  width: fit-content;
-  padding: 6px 12px;
-  font-size: 0.92rem;
-  font-weight: 800;
+  width: 100%;
+  cursor: pointer;
+}
+.date-display-input {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #aaa2bd;
+  border-radius: 10px;
+  padding: 0 44px 0 14px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
   color: #182b49;
   background: #fff;
-  border: 1px solid rgb(24 43 73 / 0.18);
-  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.date-display-input::placeholder {
+  color: #767676;
+  font-weight: 500;
+}
+.date-display-input:focus,
+.date-picker-box:focus-within .date-display-input {
+  border-color: #f26a4f;
+  box-shadow: 0 0 0 3px rgb(242 106 79 / 0.18);
+  outline: none;
+}
+.date-display-input:disabled {
+  background: #ede7f6;
+  color: #5f6370;
+  cursor: not-allowed;
+  border-color: #dcd6cf;
+}
+.date-picker-btn {
+  position: absolute;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #182b49;
+  cursor: pointer;
+  pointer-events: none;
+}
+.date-picker-btn svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+.native-date-hidden {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.date-badge {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .summary-card {
   margin: 16px 0;

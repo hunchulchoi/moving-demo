@@ -7,6 +7,8 @@ const error = document.querySelector("#form-error");
 const status = document.querySelector("#form-status");
 const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착 지역을 알려주세요.", "희망 일정을 알려주세요.", "상담 연락처를 알려주세요.", "입력 조건을 확인했어요."];
 const dateInput = form.elements.moveDate;
+const dateDisplay = form.querySelector("#move-date-display");
+const datePickerBox = form.querySelector("#date-picker-box");
 const dateUnknown = form.elements.dateUnknown;
 const dateBadge = form.querySelector("#date-badge");
 const conditionSummary = document.querySelector("#condition-summary");
@@ -37,6 +39,13 @@ const formatDateWithDay = (dateStr) => {
 };
 
 const updateDateDisplay = () => {
+  if (dateDisplay) {
+    if (dateUnknown.checked) {
+      dateDisplay.value = "날짜 미정";
+    } else {
+      dateDisplay.value = formatDateWithDay(dateInput.value) || "";
+    }
+  }
   if (!dateBadge) return;
   if (dateUnknown.checked) {
     dateBadge.textContent = "선택된 일정: 날짜 미정";
@@ -50,12 +59,54 @@ const updateDateDisplay = () => {
   }
 };
 
+const openDatePicker = () => {
+  if (dateUnknown.checked || dateInput.disabled) return;
+  try {
+    if (typeof dateInput.showPicker === "function") {
+      dateInput.showPicker();
+      return;
+    }
+  } catch {}
+  dateInput.focus();
+  dateInput.click();
+};
+
+if (datePickerBox) {
+  datePickerBox.addEventListener("click", () => {
+    openDatePicker();
+  });
+}
+if (dateDisplay) {
+  dateDisplay.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
+      event.preventDefault();
+      openDatePicker();
+    }
+  });
+}
+if (dateInput) {
+  dateInput.addEventListener("change", () => {
+    updateDateDisplay();
+    clearFieldErrors();
+    saveDraft();
+  });
+  dateInput.addEventListener("input", () => {
+    updateDateDisplay();
+    clearFieldErrors();
+    saveDraft();
+  });
+}
+
 const fieldsForCurrentStep = () => [...steps[current].querySelectorAll("[required]")];
 const setStatus = (message) => { status.textContent = message; };
 const clearFieldErrors = () => fieldsForCurrentStep().forEach((field) => field.removeAttribute("aria-invalid"));
 const syncDateFlexibility = () => {
   dateInput.disabled = dateUnknown.checked;
   dateInput.required = !dateUnknown.checked;
+  if (dateDisplay) {
+    dateDisplay.disabled = dateUnknown.checked;
+    dateDisplay.required = !dateUnknown.checked;
+  }
   if (dateUnknown.checked) dateInput.value = "";
   updateDateDisplay();
 };

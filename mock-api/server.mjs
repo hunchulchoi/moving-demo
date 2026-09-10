@@ -75,10 +75,8 @@ function publicEstimate(record) {
   };
 }
 
-export function createServer() {
-  const store = createStore();
-
-  return http.createServer(async (req, res) => {
+export function createServer({ store = createStore() } = {}) {
+  const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url || "/", "http://127.0.0.1");
 
@@ -167,7 +165,13 @@ export function createServer() {
             moveDate: body.moveDate ?? null,
           },
           // contact kept in memory only; never returned
-          _contact: { name: body.name, phone: body.phone, consentVersion: body.consentVersion },
+          _contact: {
+            name: body.name,
+            phone: body.phone,
+            consentVersion: body.consentVersion,
+            receivedAt: new Date().toISOString(),
+            purpose: "이사 견적 및 상담 안내",
+          },
         };
         store.save(body.idempotencyKey, record);
         send(res, 201, publicEstimate(record));
@@ -183,6 +187,9 @@ export function createServer() {
       sendError(res, 500, "internal_error", "일시적인 오류입니다.");
     }
   });
+
+  server.store = store;
+  return server;
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
