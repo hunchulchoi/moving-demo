@@ -2,6 +2,8 @@ services:
   ongim:
     build: .
     restart: unless-stopped
+    depends_on:
+      - mock-api
     labels:
       traefik.enable: "true"
       traefik.docker.network: traefik_default
@@ -12,8 +14,17 @@ services:
       traefik.http.services.ongim.loadbalancer.server.port: "80"
     networks:
       - traefik
+      - internal
+
+  mock-api:
+    build: ./mock-api
+    restart: unless-stopped
+    networks:
+      - internal
 
 networks:
   traefik:
     name: traefik_default
     external: true
+  internal:
+    driver: bridge
