@@ -238,6 +238,11 @@ integration("returns only published consented reviews from the public API", asyn
   assert.equal(response.status,200); assert.equal(body[0].customerName,'김*기'); assert.equal(JSON.stringify(body).includes('01066667777'),false);
 });
 
+integration("lets an administrator publish a consented pending review", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[admin]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('review-http-admin@test','hash','admin') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('관리후기','01045454545') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'completed','INT-REV-MANAGE',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]); const {rows:[review]}=await client.query("INSERT INTO review (booking_id,rating,body,consented_for_publication,status) VALUES ($1,5,'관리대기',true,'pending') RETURNING id",[booking.id]);
+  const response=await fetch(`${base}/api/v1/admin/reviews/${review.id}/status`,{method:'PATCH',headers:{cookie:`session=${await createSession(client,admin.id)}`,'content-type':'application/json'},body:JSON.stringify({status:'published',reason:'verified'})}); assert.equal(response.status,204);
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");
