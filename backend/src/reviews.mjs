@@ -12,3 +12,13 @@ export async function resolveReviewToken(client, token, { now = new Date() } = {
   return result.rowCount ? { bookingId: result.rows[0].booking_id } : null;
 }
 export async function revokeReviewToken(client, token) { await client.query("UPDATE review_token SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL", [hash(token)]); }
+export async function submitReview(client, token, input, { now = new Date() } = {}) {
+  if (!Number.isInteger(input?.rating) || input.rating < 1 || input.rating > 5 || typeof input?.body !== "string" || !input.body.trim() || typeof input?.consentedForPublication !== "boolean") { const error = new Error("invalid review"); error.code = "validation_error"; throw error; }
+  await client.query("BEGIN");
+  try {
+    const link = await client.query("SELECT booking_id FROM review_token WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 FOR UPDATE", [hash(token), now]);
+    if (!link.rowCount) { const error = new Error("invalid token"); error.code = "invalid_token"; throw error; }
+    await client.query("INSERT INTO review (booking_id, rating, body, consented_for_publication, status) VALUES ($1,$2,$3,$4,'pending')", [link.rows[0].booking_id, input.rating, input.body.trim(), input.consentedForPublication]);
+    await client.query("COMMIT"); return { status: "pending" };
+  } catch (error) { await client.query("ROLLBACK"); if (error.code === "23505") error.code = "review_exists"; throw error; }
+}
