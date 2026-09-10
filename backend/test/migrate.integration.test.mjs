@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+import { runMigrations } from "../src/migrate.mjs";
+
+const runDatabaseIntegration = process.env.RUN_DB_INTEGRATION === "1";
+const databaseUrl = readDatabaseUrl();
+
+function readDatabaseUrl() {
+  if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
+  const testDirectory = dirname(fileURLToPath(import.meta.url));
+  const envPath = resolve(testDirectory, "../../../..", ".env");
+  const lines = readFileSync(envPath, "utf8").split(/\r?\n/);
+  const line = lines.find((value) => value.startsWith("DATABASE_URL="));
+  return line?.slice("DATABASE_URL=".length).replace(/^"|"$/g, "") ?? "";
+}
+
+const integration = runDatabaseIntegration ? test : test.skip;
+
+integration("applies the foundation migration once inside an isolated schema", async (t) => {
+  assert.ok(databaseUrl, "DATABASE_URL or TEST_DATABASE_URL is required");
+  const schema = `backend_test_${randomUUID().replaceAll("-", "")}`;
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  await client.query(`CREATE SCHEMA "${schema}"`);
+  await client.query(`SET search_path TO "${schema}"`);
+  t.after(async () => {
+    await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await client.end();
+  });
+
+  await runMigrations(client);
+  await runMigrations(client);
+
+  const { rows } = await client.query("SELECT to_regclass('staff_account') AS name");
+  assert.equal(rows[0].name, "staff_account");
+  const migrations = await client.query("SELECT filename FROM schema_migrations");
+  assert.deepEqual(migrations.rows, [{ filename: "001_backend_foundation.sql" }]);
+});

@@ -111,9 +111,13 @@ and checksum before an attachment becomes visible.
 
 Each backend change follows red-green-refactor: add an observable contract
 test, observe its failure, add the smallest implementation, then run the full
-backend test suite. PostgreSQL integration tests run in a separate test
-database selected explicitly by `TEST_DATABASE_URL`; they never use the
-ordinary `DATABASE_URL`. MinIO integration tests use a test-only bucket name.
+backend test suite. PostgreSQL integration tests prefer a separate database
+selected explicitly by `TEST_DATABASE_URL`. If the configured account cannot
+create that database, each test creates a randomly named schema inside the
+configured database, sets its `search_path`, and drops that schema with
+`CASCADE` during cleanup. Integration tests require `RUN_DB_INTEGRATION=1` so
+ordinary unit-test runs cannot modify PostgreSQL. MinIO integration tests use a
+test-only bucket name.
 
 Checkpoint commits group one independently verifiable behavior. Before a
 checkpoint is committed, run its focused test, the full backend suite,

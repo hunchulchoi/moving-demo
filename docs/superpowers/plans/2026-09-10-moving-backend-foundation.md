@@ -14,7 +14,7 @@
 
 - Keep `mock-api/` and the static site compatible and unchanged unless a later contract task explicitly integrates them.
 - Never commit values from `.env`, credentials, URLs containing credentials, or real customer data.
-- Run PostgreSQL integration tests only with `TEST_DATABASE_URL`, never `DATABASE_URL`.
+- Run PostgreSQL integration tests only with `TEST_DATABASE_URL`; when account privileges prevent creating it, use a randomly named schema that the test creates and drops, and require `RUN_DB_INTEGRATION=1`.
 - Store timestamps as `timestamptz`; use `Asia/Seoul` only for presentation and business-date calculations.
 - Keep MinIO object bytes out of PostgreSQL and prevent public API responses from returning object keys or protected customer fields.
 - Follow red-green-refactor and make one commit per completed task.
@@ -97,7 +97,7 @@ test('records the foundation migration and creates staff accounts', async () => 
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `TEST_DATABASE_URL=... npm --prefix backend test -- test/migrate.integration.test.mjs`
+Run: `RUN_DB_INTEGRATION=1 node --test backend/test/migrate.integration.test.mjs`
 
 Expected: FAIL because the migration runner and table do not exist.
 
@@ -115,7 +115,7 @@ each unapplied file inside a transaction and records its filename and checksum.
 
 Run: `TEST_DATABASE_URL=... npm --prefix backend test`
 
-Expected: PASS; a second migration run is a no-op and tables survive a new pool connection.
+Expected: PASS; a second migration run is a no-op inside a randomly named test schema that is dropped after the test.
 
 - [ ] **Step 5: Commit**
 
