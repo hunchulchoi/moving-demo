@@ -46,5 +46,6 @@ integration("applies the foundation migration once inside an isolated schema", a
     { filename: "004_public_intake_move_details.sql" },
     { filename: "005_intake_workflow_metadata.sql" },
     { filename: "006_intake_workflow_version.sql" },
+    { filename: "007_consultation_notes.sql" },
   ]);
 });

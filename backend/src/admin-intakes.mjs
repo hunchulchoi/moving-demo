@@ -99,6 +99,53 @@ export async function transitionIntakeStatus(client, intakeId, input, { actorSta
   }
 }
 
+export async function assignIntake(client, intakeId, input, { actorStaffAccountId }) {
+  if (!Number.isInteger(input?.assigneeId) || !Number.isInteger(input?.version) || input.version < 0) {
+    const error = new Error("invalid assignment"); error.code = "validation_error"; throw error;
+  }
+  await client.query("BEGIN");
+  try {
+    const current = await client.query("SELECT assigned_staff_account_id, next_contact_at, version FROM intake WHERE id = $1 FOR UPDATE", [intakeId]);
+    const assignee = await client.query("SELECT id FROM staff_account WHERE id = $1 AND is_active = true", [input.assigneeId]);
+    if (current.rowCount === 0 || current.rows[0].version !== input.version || assignee.rowCount === 0) {
+      const error = new Error("assignment conflict"); error.code = current.rowCount && assignee.rowCount ? "version_conflict" : "not_found"; throw error;
+    }
+    const updated = await client.query(
+      "UPDATE intake SET assigned_staff_account_id = $2, next_contact_at = $3, version = version + 1, updated_at = now() WHERE id = $1 RETURNING version",
+      [intakeId, input.assigneeId, input.nextContactAt],
+    );
+    await client.query(
+      "INSERT INTO audit_event (actor_staff_account_id, action, entity_type, entity_id, before_data, after_data) VALUES ($1, 'intake.assigned', 'intake', $2, $3, $4)",
+      [actorStaffAccountId, intakeId, { assigneeId: current.rows[0].assigned_staff_account_id, version: current.rows[0].version }, { assigneeId: input.assigneeId, version: updated.rows[0].version }],
+    );
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+}
+
+export async function addConsultationNote(client, intakeId, input, { actorStaffAccountId }) {
+  if (typeof input?.body !== "string" || !input.body.trim()) { const error = new Error("note is required"); error.code = "validation_error"; throw error; }
+  await client.query("BEGIN");
+  try {
+    await client.query("INSERT INTO consultation_note (intake_id, author_staff_account_id, body) VALUES ($1, $2, $3)", [intakeId, actorStaffAccountId, input.body.trim()]);
+    await client.query("INSERT INTO audit_event (actor_staff_account_id, action, entity_type, entity_id) VALUES ($1, 'intake.note_added', 'intake', $2)", [actorStaffAccountId, intakeId]);
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+}
+
+export async function getAdminIntake(client, intakeId) {
+  const intake = await client.query(
+    `SELECT i.next_contact_at, a.id AS assignee_id, a.email AS assignee_email
+       FROM intake i LEFT JOIN staff_account a ON a.id = i.assigned_staff_account_id WHERE i.id = $1 AND i.is_demo = false`, [intakeId],
+  );
+  if (intake.rowCount === 0) return null;
+  const notes = await client.query(
+    `SELECT n.body, a.id AS author_id, a.email AS author_email FROM consultation_note n JOIN staff_account a ON a.id = n.author_staff_account_id WHERE n.intake_id = $1 ORDER BY n.created_at, n.id`, [intakeId],
+  );
+  const history = await client.query("SELECT action FROM audit_event WHERE entity_type = 'intake' AND entity_id = $1 ORDER BY id", [intakeId]);
+  const row = intake.rows[0];
+  return { assignee: row.assignee_id ? { id: row.assignee_id, email: row.assignee_email } : null, nextContactAt: row.next_contact_at?.toISOString(), notes: notes.rows.map((note) => ({ body: note.body, author: { id: note.author_id, email: note.author_email } })), history: history.rows };
+}
+
 export async function listAdminIntakes(client, input = {}) {
   const { page, pageSize } = pagination(input);
   const query = typeof input.query === "string" && input.query.trim() ? `%${input.query.trim()}%` : null;
