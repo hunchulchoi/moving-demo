@@ -192,6 +192,12 @@ integration("aggregates analytics by Asia-Seoul calendar days", async (t) => {
   assert.equal(response.status,200); assert.equal(body.intakes,1); assert.equal(body.bookings,1); assert.equal(body.confirmedEstimateAmountKrw,100);
 });
 
+integration("groups intake analytics by origin region and assignee", async (t) => {
+  const { base, client } = await withServer(t); const {rows:staff}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('analytics-group-operator@test','hash','operator'),('analytics-group-assignee@test','hash','operator') RETURNING id,email"); const operator=staff[0]; const assignee=staff[1]; const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('그룹통계','01022336666') RETURNING id"); await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo,origin_summary,assigned_staff_account_id,created_at) VALUES ($1,'consulting','INT-ANALYTICS-GROUP-1',false,'서울 강남구',$2,'2026-10-01T01:00:00Z'),($1,'consulting','INT-ANALYTICS-GROUP-2',false,'부산 해운대구',$2,'2026-10-01T02:00:00Z')",[customer.id,assignee.id]);
+  const response=await fetch(`${base}/api/v1/admin/analytics?from=2026-10-01&to=2026-10-01`,{headers:{cookie:`session=${await createSession(client,operator.id)}`}}); const body=await response.json();
+  assert.equal(response.status,200); assert.deepEqual([...body.byOriginRegion].sort((left,right)=>left.originRegion.localeCompare(right.originRegion)),[{originRegion:'부산 해운대구',intakes:1},{originRegion:'서울 강남구',intakes:1}]); assert.deepEqual(body.byAssignee,[{staffAccountId:String(assignee.id),email:assignee.email,intakes:2}]);
+});
+
 integration("lets an authenticated operator create an auditable manual intake", async (t) => {
   const { base, client } = await withServer(t);
   const { rows: [operator] } = await client.query(
