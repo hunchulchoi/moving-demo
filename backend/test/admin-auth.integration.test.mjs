@@ -10,7 +10,7 @@ import { hashPassword } from "../src/auth/passwords.mjs";
 import { createSession, findActiveSession } from "../src/auth/sessions.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 import { createServer } from "../src/server.mjs";
-import { issueReviewToken } from "../src/reviews.mjs";
+import { issueReviewToken, submitReview } from "../src/reviews.mjs";
 
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
 const databaseUrl = readDatabaseUrl();
@@ -229,6 +229,11 @@ integration("submits a public review through an opaque token without exposing bo
   const response = await fetch(`${base}/api/v1/public/review-tokens/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rating: 5, body: "좋았습니다", consentedForPublication: true }) });
   const body = await response.json();
   assert.equal(response.status, 201); assert.equal(body.status, "pending"); assert.equal(JSON.stringify(body).includes("01078787878"), false);
+});
+
+integration("lets a token holder withdraw public review consent", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[admin]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('withdraw-http-admin@test','hash','admin') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('동의철회','01055554444') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'completed','INT-WITHDRAW-HTTP',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]); const token=await issueReviewToken(client,booking.id,{actorStaffAccountId:admin.id}); await submitReview(client,token,{rating:5,body:'동의 철회',consentedForPublication:true}); const {rows:[review]}=await client.query('SELECT id FROM review'); await client.query("UPDATE review SET status='published' WHERE id=$1",[review.id]);
+  const response=await fetch(`${base}/api/v1/public/review-tokens/${token}/publication-consent`,{method:'DELETE'}); const {rows:[stored]}=await client.query('SELECT status,consented_for_publication FROM review WHERE id=$1',[review.id]); assert.equal(response.status,204); assert.deepEqual(stored,{status:'blinded',consented_for_publication:false});
 });
 
 integration("creates a private photo upload URL from a valid public review token", async (t) => {

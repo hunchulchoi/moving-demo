@@ -13,6 +13,20 @@ export async function resolveReviewToken(client, token, { now = new Date() } = {
   return result.rowCount ? { bookingId: result.rows[0].booking_id } : null;
 }
 export async function revokeReviewToken(client, token) { await client.query("UPDATE review_token SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL", [hash(token)]); }
+export async function withdrawReviewPublicationConsent(client, token, { now = new Date() } = {}) {
+  await client.query('BEGIN');
+  try {
+    const link = await client.query("SELECT booking_id FROM review_token WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>$2 FOR UPDATE", [hash(token), now]);
+    if (!link.rowCount) { const error = new Error('invalid token'); error.code = 'invalid_token'; throw error; }
+    const review = await client.query("SELECT id,status,consented_for_publication FROM review WHERE booking_id=$1 FOR UPDATE", [link.rows[0].booking_id]);
+    if (!review.rowCount) { const error = new Error('not found'); error.code = 'not_found'; throw error; }
+    const current = review.rows[0];
+    await client.query("UPDATE review SET consented_for_publication=false, status=CASE WHEN status='published' THEN 'blinded' ELSE status END, updated_at=now() WHERE id=$1", [current.id]);
+    await client.query('DELETE FROM featured_review WHERE review_id=$1', [current.id]);
+    await client.query("INSERT INTO audit_event (action,entity_type,entity_id,reason,before_data,after_data) VALUES ('review.publication_consent_withdrawn','review',$1,'customer_request',$2,$3)", [current.id, { status: current.status, consentedForPublication: current.consented_for_publication }, { status: current.status === 'published' ? 'blinded' : current.status, consentedForPublication: false }]);
+    await client.query('COMMIT');
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+}
 export async function createReviewAttachmentUpload(client, token, input, { bucket, now = new Date() }) {
   await client.query("BEGIN");
   try {

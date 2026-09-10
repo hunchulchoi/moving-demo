@@ -4,7 +4,7 @@ import { changeStaffRole, createSession, disableStaffAccount, findActiveSession,
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
 import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs";
-import { createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply } from "./reviews.mjs";
+import { createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -236,6 +236,11 @@ async function handlePublicReview(request, response, client, token) {
   sendJson(response, 201, review);
 }
 
+async function handlePublicReviewConsentWithdrawal(response, client, token) {
+  await withdrawReviewPublicationConsent(client, token);
+  response.writeHead(204); response.end();
+}
+
 async function handlePublicReviewAttachment(request, response, client, token, attachmentStorage) {
   if (!attachmentStorage) { sendJson(response, 503, { error: { code: "storage_unavailable" } }); return; }
   const attachment = await createReviewAttachmentUpload(client, token, await readJson(request), { bucket: attachmentStorage.bucket });
@@ -416,6 +421,8 @@ export function createServer({ client, attachmentStorage }) {
     if (request.method === "DELETE" && reviewTokenRevokeMatch) { handleReviewTokenRevoke(request, response, client, reviewTokenRevokeMatch[1]).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const reviewAttachmentMatch = url.pathname.match(/^\/api\/v1\/public\/review-tokens\/([^/]+)\/attachments$/);
     if (request.method === "POST" && reviewAttachmentMatch) { handlePublicReviewAttachment(request, response, client, reviewAttachmentMatch[1], attachmentStorage).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code, fields: error.fields } }); else if (!response.headersSent && error.code === "invalid_token") sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const reviewConsentWithdrawalMatch = url.pathname.match(/^\/api\/v1\/public\/review-tokens\/([^/]+)\/publication-consent$/);
+    if (request.method === "DELETE" && reviewConsentWithdrawalMatch) { handlePublicReviewConsentWithdrawal(response, client, reviewConsentWithdrawalMatch[1]).catch((error) => { if (!response.headersSent && ["invalid_token", "not_found"].includes(error.code)) sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const reviewMatch = url.pathname.match(/^\/api\/v1\/public\/review-tokens\/([^/]+)$/);
     if (request.method === "POST" && reviewMatch) { handlePublicReview(request, response, client, reviewMatch[1]).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent && ["invalid_token", "review_exists"].includes(error.code)) sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const publicReviewAttachmentMatch = url.pathname.match(/^\/api\/v1\/public\/reviews\/(\d+)\/attachments\/(\d+)$/);
