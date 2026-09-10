@@ -69,7 +69,7 @@ export async function revokeEstimateAccessToken(client, token, { actorStaffAccou
 
 export async function resolveEstimateAccessToken(client, token, { now = new Date() } = {}) {
   const result = await client.query(
-    `SELECT e.status, e.amount_krw, e.version, e.work_conditions, i.move_type, i.origin_summary, i.destination_summary
+    `SELECT e.status, e.amount_krw, e.version, e.work_conditions, i.status AS intake_status, i.move_type, i.origin_summary, i.destination_summary
        FROM estimate_access_token token
        JOIN estimate e ON e.id=token.estimate_id
        JOIN intake i ON i.id=e.intake_id
@@ -79,7 +79,7 @@ export async function resolveEstimateAccessToken(client, token, { now = new Date
   );
   if (!result.rowCount) return null;
   const row = result.rows[0];
-  return { estimate: { status: row.status, amountKrw: row.amount_krw, version: row.version, workConditions: row.work_conditions }, move: { moveType: row.move_type, originSummary: row.origin_summary, destinationSummary: row.destination_summary } };
+  return { estimate: { status: row.status, amountKrw: row.amount_krw, version: row.version, workConditions: row.work_conditions }, consultationStatus: row.intake_status, move: { moveType: row.move_type, originSummary: row.origin_summary, destinationSummary: row.destination_summary } };
 }
 import { createHash, randomBytes } from "node:crypto";
 
