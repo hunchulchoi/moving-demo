@@ -23,7 +23,7 @@ function readDatabaseUrl() {
   return line?.slice("DATABASE_URL=".length).replace(/^"|"$/g, "") ?? "";
 }
 
-async function withServer(t, { verifyUpload = async () => ({ ContentLength: 10, ContentType: "image/jpeg" }), downloadObject = async () => Buffer.alloc(10), putObject = async () => {}, processImage = async () => ({ image: Buffer.alloc(10), thumbnail: Buffer.alloc(4) }) } = {}) {
+async function withServer(t, { verifyUpload = async () => ({ ContentLength: 10, ContentType: "image/jpeg" }), downloadObject = async () => Buffer.alloc(10), putObject = async () => {}, deleteObject = async () => {}, processImage = async () => ({ image: Buffer.alloc(10), thumbnail: Buffer.alloc(4) }) } = {}) {
   assert.ok(databaseUrl, "DATABASE_URL or TEST_DATABASE_URL is required");
   const schema = `backend_test_${randomUUID().replaceAll("-", "")}`;
   const client = new pg.Client({ connectionString: databaseUrl });
@@ -31,7 +31,7 @@ async function withServer(t, { verifyUpload = async () => ({ ContentLength: 10, 
   await client.query(`CREATE SCHEMA "${schema}"`);
   await client.query(`SET search_path TO "${schema}"`);
   await runMigrations(client);
-  const server = createServer({ client, attachmentStorage: { bucket: "moving-private", createUploadUrl: async () => "https://minio.test/upload", createDownloadUrl: async () => "https://minio.test/download", verifyUpload, downloadObject, putObject, processImage } });
+  const server = createServer({ client, attachmentStorage: { bucket: "moving-private", createUploadUrl: async () => "https://minio.test/upload", createDownloadUrl: async () => "https://minio.test/download", verifyUpload, downloadObject, putObject, deleteObject, processImage } });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -144,6 +144,12 @@ integration("rejects completion photo confirmation when object metadata has a di
   const { base, client } = await withServer(t, { verifyUpload: async () => ({ ContentLength: 10, ContentType: 'image/png' }) }); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('report-mime-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('형식검증','01076762222') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'booking_pending','INT-REPORT-MIME',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'in_progress') RETURNING id",[estimate.id]); const cookie=`session=${await createSession(client,operator.id)}`;
   await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report`,{method:'PUT',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({actualEndedAt:'2026-10-15T12:00:00+09:00',exceptionPresent:false,followUpRequired:false})}); const attachment=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report/attachments`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({contentType:'image/jpeg',byteSize:10,checksumSha256:'7'.repeat(64)})}); const attachmentBody=await attachment.json(); const confirmed=await fetch(`${base}/api/v1/admin/attachments/${attachmentBody.attachment.id}/complete`,{method:'POST',headers:{cookie}});
   assert.equal(attachment.status,201); assert.equal(confirmed.status,422); assert.deepEqual(await confirmed.json(),{error:{code:'upload_incomplete'}});
+});
+
+integration("soft-deletes a draft completion photo and removes its private objects", async (t) => {
+  const deletedKeys=[]; const { base, client } = await withServer(t, { deleteObject: async ({ objectKey }) => deletedKeys.push(objectKey) }); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('report-delete-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('사진삭제','01076763333') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'booking_pending','INT-REPORT-DELETE',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'in_progress') RETURNING id",[estimate.id]); const cookie=`session=${await createSession(client,operator.id)}`;
+  await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report`,{method:'PUT',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({actualEndedAt:'2026-10-15T12:00:00+09:00',exceptionPresent:false,followUpRequired:false})}); const uploaded=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report/attachments`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({contentType:'image/jpeg',byteSize:10,checksumSha256:'6'.repeat(64)})}); const attachment=(await uploaded.json()).attachment; await client.query('UPDATE attachment SET thumbnail_object_key=$2 WHERE id=$1',[attachment.id,`thumbnails/${attachment.id}`]); const removed=await fetch(`${base}/api/v1/admin/attachments/${attachment.id}`,{method:'DELETE',headers:{cookie}}); const {rows:[stored]}=await client.query('SELECT deleted_at,object_key FROM attachment WHERE id=$1',[attachment.id]);
+  assert.equal(removed.status,204); assert.ok(stored.deleted_at); assert.deepEqual(deletedKeys.sort(),[stored.object_key,`thumbnails/${attachment.id}`].sort());
 });
 
 integration("updates a completion-report draft with a versioned revision history", async (t) => {

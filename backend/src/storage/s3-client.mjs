@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export function createS3Client({ endpoint, region, forcePathStyle, accessKeyId, secretAccessKey }) {
@@ -35,4 +35,8 @@ export async function getPrivateObject(client, { bucket, objectKey }) {
 
 export function putPrivateObject(client, { bucket, objectKey, body, contentType }) {
   return client.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: body, ContentType: contentType }));
+}
+
+export function deletePrivateObject(client, { bucket, objectKey }) {
+  return client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
 }

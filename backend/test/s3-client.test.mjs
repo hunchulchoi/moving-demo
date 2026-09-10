@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDownloadUrl, createS3Client, createUploadUrl, getPrivateObject, headPrivateObject, putPrivateObject } from "../src/storage/s3-client.mjs";
+import { createDownloadUrl, createS3Client, createUploadUrl, deletePrivateObject, getPrivateObject, headPrivateObject, putPrivateObject } from "../src/storage/s3-client.mjs";
 
 test("creates a path-style PUT URL bound to the server-generated object key", async () => {
   const client = createS3Client({
@@ -40,4 +40,9 @@ test("downloads and replaces private objects during image processing", async () 
   const body = await getPrivateObject(client, { bucket: 'moving-private', objectKey: 'attachments/original' });
   await putPrivateObject(client, { bucket: 'moving-private', objectKey: 'thumbnails/1', body: Buffer.from([4]), contentType: 'image/jpeg' });
   assert.deepEqual(body, Buffer.from([1, 2, 3])); assert.deepEqual(commands, [{ Bucket: 'moving-private', Key: 'attachments/original' }, { Bucket: 'moving-private', Key: 'thumbnails/1', Body: Buffer.from([4]), ContentType: 'image/jpeg' }]);
+});
+
+test("deletes a private object by its opaque key", async () => {
+  let input; await deletePrivateObject({ send: async (command) => { input = command.input; } }, { bucket: 'moving-private', objectKey: 'attachments/opaque-key' });
+  assert.deepEqual(input, { Bucket: 'moving-private', Key: 'attachments/opaque-key' });
 });

@@ -73,6 +73,23 @@ export async function confirmAttachmentUpload(client, attachmentId, { verifyUplo
   await client.query('UPDATE attachment SET byte_size=$2,thumbnail_object_key=$3,uploaded_at=now(),processed_at=now() WHERE id=$1 AND uploaded_at IS NULL', [attachment.id, processed.image.byteLength, thumbnailObjectKey]);
 }
 
+export async function deleteDraftAttachment(client, attachmentId) {
+  await client.query('BEGIN');
+  try {
+    const { rows: [attachment] } = await client.query("SELECT id,entity_type,entity_id,object_key,thumbnail_object_key FROM attachment WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [attachmentId]);
+    if (!attachment) { const error = new Error('attachment not found'); error.code = 'not_found'; throw error; }
+    const status = attachment.entity_type === 'completion_report'
+      ? await client.query('SELECT status FROM completion_report WHERE id=$1', [attachment.entity_id])
+      : attachment.entity_type === 'field_record'
+        ? await client.query('SELECT status FROM field_record WHERE id=$1', [attachment.entity_id])
+        : { rows: [] };
+    if (status.rows[0]?.status !== 'draft') { const error = new Error('attachment not editable'); error.code = 'not_editable'; throw error; }
+    await client.query('UPDATE attachment SET deleted_at=now() WHERE id=$1', [attachment.id]);
+    await client.query('COMMIT');
+    return { objectKey: attachment.object_key, thumbnailObjectKey: attachment.thumbnail_object_key };
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+}
+
 export function toPublicAttachment(attachment) {
   const value = {
     id: attachment.id,
