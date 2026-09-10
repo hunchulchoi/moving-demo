@@ -104,6 +104,29 @@ integration("lets an authenticated operator filter the intake list", async (t) =
   assert.equal(body.items[0].intakeNumber, "INT-HTTP-1");
 });
 
+integration("lets an authenticated operator create an auditable manual intake", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [operator] } = await client.query(
+    "INSERT INTO staff_account (email, password_hash, role) VALUES ($1, $2, 'operator') RETURNING id",
+    ["manual-http-operator@example.test", "hash"],
+  );
+  const token = await createSession(client, operator.id);
+  const response = await fetch(`${base}/api/v1/admin/intakes`, {
+    method: "POST",
+    headers: { cookie: `session=${token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "김고객", phone: "01087654321", originSummary: "서울 송파구", destinationSummary: "서울 성동구",
+      moveType: "studio", moveSize: "s", requestedDate: null, channel: "phone", consentBasis: "recorded call",
+    }),
+  });
+  const body = await response.json();
+  const audit = await client.query("SELECT action, actor_staff_account_id FROM audit_event");
+
+  assert.equal(response.status, 201);
+  assert.match(body.intakeNumber, /^INT-\d+$/);
+  assert.deepEqual(audit.rows, [{ action: "intake.manually_created", actor_staff_account_id: operator.id }]);
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");

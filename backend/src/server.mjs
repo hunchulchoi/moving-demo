@@ -1,7 +1,7 @@
 import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
-import { listAdminIntakes } from "./admin-intakes.mjs";
+import { createManualIntake, listAdminIntakes } from "./admin-intakes.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -151,6 +151,18 @@ async function handleAdminIntakeList(request, response, client, url) {
   sendJson(response, 200, intakes);
 }
 
+async function handleManualIntake(request, response, client) {
+  const session = await findActiveSession(client, sessionToken(request.headers.cookie));
+  if (!session) {
+    sendJson(response, 401, { error: { code: "unauthenticated" } });
+    return;
+  }
+  const intake = await createManualIntake(client, await readJson(request), {
+    actorStaffAccountId: session.staffAccountId,
+  });
+  sendJson(response, 201, intake);
+}
+
 export function createServer({ client }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -207,6 +219,16 @@ export function createServer({ client }) {
     }
     if (request.method === "GET" && url.pathname === "/api/v1/admin/intakes") {
       handleAdminIntakeList(request, response, client, url).catch(() => {
+        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/api/v1/admin/intakes") {
+      handleManualIntake(request, response, client).catch((error) => {
+        if (!response.headersSent && error.code === "validation_error") {
+          sendJson(response, 422, { error: { code: error.code, fields: error.fields } });
+          return;
+        }
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
       });
       return;
