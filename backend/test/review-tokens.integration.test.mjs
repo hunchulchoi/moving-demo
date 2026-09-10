@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { issueReviewToken, listPublicReviews, resolveReviewToken, revokeReviewToken, submitReview, updateReviewStatus } from "../src/reviews.mjs";
+import { createReviewAttachmentUpload, issueReviewToken, listPublicReviews, resolveReviewToken, revokeReviewToken, submitReview, updateReviewStatus } from "../src/reviews.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
 const line = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env"), "utf8").split(/\r?\n/).find((v) => v.startsWith("DATABASE_URL="));
@@ -28,6 +28,13 @@ integration("creates one pending review from a valid token and preserves publica
   const token=await issueReviewToken(client,booking.id,{actorStaffAccountId:null}); const review=await submitReview(client,token,{rating:5,body:'친절했습니다',consentedForPublication:true});
   await assert.rejects(submitReview(client,token,{rating:5,body:'중복',consentedForPublication:true}),(error)=>error.code==='review_exists');
   assert.deepEqual(review,{status:'pending'}); const stored=await client.query("SELECT rating, body, consented_for_publication, status FROM review"); assert.deepEqual(stored.rows,[{rating:5,body:'친절했습니다',consented_for_publication:true,status:'pending'}]);
+});
+
+integration("links a token-authorized optional review photo only when that review is submitted", async (t) => {
+  const schema=`backend_test_${randomUUID().replaceAll("-","")}`; const client=new pg.Client({connectionString:databaseUrl}); await client.connect(); await client.query(`CREATE SCHEMA "${schema}"`); await client.query(`SET search_path TO "${schema}"`); await runMigrations(client); t.after(async()=>{await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await client.end();});
+  const {rows:[customer]}=await client.query("INSERT INTO customer (full_name, phone) VALUES ('사진 고객','01012344321') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'completed','INT-REV-PHOTO',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1000) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]);
+  const token=await issueReviewToken(client,booking.id,{actorStaffAccountId:null}); const attachment=await createReviewAttachmentUpload(client,token,{contentType:'image/jpeg',byteSize:42,checksumSha256:'a'.repeat(64)},{bucket:'moving-private'}); const before=await client.query("SELECT entity_type FROM attachment WHERE id=$1",[attachment.id]); await submitReview(client,token,{rating:5,body:'사진 후기',consentedForPublication:true,attachmentIds:[attachment.id]}); const {rows:[review]}=await client.query("SELECT id FROM review"); const linked=await client.query("SELECT a.entity_type, a.entity_id FROM attachment a JOIN review_attachment ra ON ra.attachment_id=a.id WHERE ra.review_id=$1",[review.id]);
+  assert.equal(before.rows[0].entity_type,'review_token'); assert.deepEqual(linked.rows,[{entity_type:'review',entity_id:review.id}]);
 });
 
 integration("lists only consented published reviews without contact data", async (t) => {

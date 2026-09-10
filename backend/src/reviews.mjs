@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { createAttachment } from "./storage/attachments.mjs";
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 export async function issueReviewToken(client, bookingId, { actorStaffAccountId, now = new Date() }) {
   const booking = await client.query("SELECT id FROM booking WHERE id = $1 AND status = 'completed'", [bookingId]);
@@ -12,13 +13,31 @@ export async function resolveReviewToken(client, token, { now = new Date() } = {
   return result.rowCount ? { bookingId: result.rows[0].booking_id } : null;
 }
 export async function revokeReviewToken(client, token) { await client.query("UPDATE review_token SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL", [hash(token)]); }
-export async function submitReview(client, token, input, { now = new Date() } = {}) {
-  if (!Number.isInteger(input?.rating) || input.rating < 1 || input.rating > 5 || typeof input?.body !== "string" || !input.body.trim() || typeof input?.consentedForPublication !== "boolean") { const error = new Error("invalid review"); error.code = "validation_error"; throw error; }
+export async function createReviewAttachmentUpload(client, token, input, { bucket, now = new Date() }) {
   await client.query("BEGIN");
   try {
-    const link = await client.query("SELECT booking_id FROM review_token WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 FOR UPDATE", [hash(token), now]);
+    const link = await client.query("SELECT id FROM review_token WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 FOR UPDATE", [hash(token), now]);
     if (!link.rowCount) { const error = new Error("invalid token"); error.code = "invalid_token"; throw error; }
-    await client.query("INSERT INTO review (booking_id, rating, body, consented_for_publication, status) VALUES ($1,$2,$3,$4,'pending')", [link.rows[0].booking_id, input.rating, input.body.trim(), input.consentedForPublication]);
+    const attachment = await createAttachment(client, { ...input, purpose: "customer_review", entityType: "review_token", entityId: link.rows[0].id }, { bucket });
+    await client.query("INSERT INTO review_token_attachment (review_token_id, attachment_id) VALUES ($1,$2)", [link.rows[0].id, attachment.id]);
+    await client.query("COMMIT"); return attachment;
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+}
+export async function submitReview(client, token, input, { now = new Date() } = {}) {
+  const attachmentIds = input?.attachmentIds ?? [];
+  const normalizedAttachmentIds = Array.isArray(attachmentIds) ? attachmentIds.map(String) : [];
+  if (!Number.isInteger(input?.rating) || input.rating < 1 || input.rating > 5 || typeof input?.body !== "string" || !input.body.trim() || typeof input?.consentedForPublication !== "boolean" || !Array.isArray(attachmentIds) || attachmentIds.length > 3 || normalizedAttachmentIds.some((id) => !/^[1-9]\d*$/.test(id)) || new Set(normalizedAttachmentIds).size !== normalizedAttachmentIds.length) { const error = new Error("invalid review"); error.code = "validation_error"; throw error; }
+  await client.query("BEGIN");
+  try {
+    const link = await client.query("SELECT id, booking_id FROM review_token WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 FOR UPDATE", [hash(token), now]);
+    if (!link.rowCount) { const error = new Error("invalid token"); error.code = "invalid_token"; throw error; }
+    const { rows: [review] } = await client.query("INSERT INTO review (booking_id, rating, body, consented_for_publication, status) VALUES ($1,$2,$3,$4,'pending') RETURNING id", [link.rows[0].booking_id, input.rating, input.body.trim(), input.consentedForPublication]);
+    if (normalizedAttachmentIds.length) {
+      const attachments = await client.query("SELECT attachment_id FROM review_token_attachment WHERE review_token_id = $1 AND attachment_id = ANY($2::bigint[]) FOR UPDATE", [link.rows[0].id, normalizedAttachmentIds]);
+      if (attachments.rowCount !== normalizedAttachmentIds.length) { const error = new Error("invalid attachment"); error.code = "invalid_attachment"; throw error; }
+      await client.query("UPDATE attachment SET entity_type = 'review', entity_id = $1 WHERE id = ANY($2::bigint[])", [review.id, normalizedAttachmentIds]);
+      await client.query("INSERT INTO review_attachment (review_id, attachment_id) SELECT $1, unnest($2::bigint[])", [review.id, normalizedAttachmentIds]);
+    }
     await client.query("COMMIT"); return { status: "pending" };
   } catch (error) { await client.query("ROLLBACK"); if (error.code === "23505") error.code = "review_exists"; throw error; }
 }
