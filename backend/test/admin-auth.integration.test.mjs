@@ -243,6 +243,11 @@ integration("lets an administrator publish a consented pending review", async (t
   const response=await fetch(`${base}/api/v1/admin/reviews/${review.id}/status`,{method:'PATCH',headers:{cookie:`session=${await createSession(client,admin.id)}`,'content-type':'application/json'},body:JSON.stringify({status:'published',reason:'verified'})}); assert.equal(response.status,204);
 });
 
+integration("issues an opaque review token for a completed booking", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('review-token-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('후기발급','01056565656') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'completed','INT-REV-TOKEN',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]);
+  const response=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/review-token`,{method:'POST',headers:{cookie:`session=${await createSession(client,operator.id)}`}}); const body=await response.json(); assert.equal(response.status,201); assert.match(body.token,/^[A-Za-z0-9_-]{40,}$/); assert.equal(JSON.stringify(body).includes('booking'),false);
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");
