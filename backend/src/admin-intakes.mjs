@@ -142,8 +142,12 @@ export async function getAdminIntake(client, intakeId) {
     `SELECT n.body, a.id AS author_id, a.email AS author_email FROM consultation_note n JOIN staff_account a ON a.id = n.author_staff_account_id WHERE n.intake_id = $1 ORDER BY n.created_at, n.id`, [intakeId],
   );
   const history = await client.query("SELECT action FROM audit_event WHERE entity_type = 'intake' AND entity_id = $1 ORDER BY id", [intakeId]);
+  const attachments = await client.query(
+    "SELECT id, purpose, content_type, byte_size, created_at FROM attachment WHERE entity_type = 'intake' AND entity_id = $1 AND deleted_at IS NULL ORDER BY created_at, id",
+    [intakeId],
+  );
   const row = intake.rows[0];
-  return { assignee: row.assignee_id ? { id: row.assignee_id, email: row.assignee_email } : null, nextContactAt: row.next_contact_at?.toISOString(), notes: notes.rows.map((note) => ({ body: note.body, author: { id: note.author_id, email: note.author_email } })), history: history.rows };
+  return { assignee: row.assignee_id ? { id: row.assignee_id, email: row.assignee_email } : null, nextContactAt: row.next_contact_at?.toISOString(), notes: notes.rows.map((note) => ({ body: note.body, author: { id: note.author_id, email: note.author_email } })), history: history.rows, attachments: attachments.rows.map((attachment) => ({ id: attachment.id, purpose: attachment.purpose, contentType: attachment.content_type, byteSize: attachment.byte_size, createdAt: attachment.created_at.toISOString() })) };
 }
 
 export async function listAdminIntakes(client, input = {}) {

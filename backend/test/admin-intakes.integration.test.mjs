@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "../src/admin-intakes.mjs";
 import { runMigrations } from "../src/migrate.mjs";
+import { createAttachment } from "../src/storage/attachments.mjs";
 
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
 const databaseUrl = readDatabaseUrl();
@@ -161,8 +162,11 @@ integration("assigns staff and returns consultation notes with history", async (
   const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'consulting', 'INT-DETAIL-1', false) RETURNING id", [customer.id]);
   await assignIntake(client, intake.id, { assigneeId: Number(staff[1].id), nextContactAt: "2026-10-01T09:00:00+09:00", version: 0 }, { actorStaffAccountId: staff[0].id });
   await addConsultationNote(client, intake.id, { body: "오전 통화 후 견적 범위 안내" }, { actorStaffAccountId: staff[0].id });
+  await createAttachment(client, { entityType: "intake", entityId: intake.id, purpose: "field_report", contentType: "image/jpeg", byteSize: 100, checksumSha256: "c".repeat(64) }, { bucket: "moving-private" });
   const detail = await getAdminIntake(client, intake.id);
   assert.equal(detail.assignee.email, "assignee@example.test");
   assert.deepEqual(detail.notes, [{ body: "오전 통화 후 견적 범위 안내", author: { id: staff[0].id, email: "actor@example.test" } }]);
   assert.deepEqual(detail.history.map((event) => event.action), ["intake.assigned", "intake.note_added"]);
+  assert.deepEqual(detail.attachments.map((attachment) => ({ purpose: attachment.purpose, contentType: attachment.contentType })), [{ purpose: "field_report", contentType: "image/jpeg" }]);
+  assert.equal(JSON.stringify(detail.attachments).includes("object_key"), false);
 });
