@@ -10,6 +10,6 @@ export async function getAnalytics(client, { from, to }) {
 }
 
 export function analyticsCsv(analytics) {
-  const lines = ['항목,값', `접수,${analytics.intakes}`, `예약,${analytics.bookings}`, `완료,${analytics.completed}`, `취소,${analytics.cancelled}`, `확정견적액,${analytics.confirmedEstimateAmountKrw}`, ...analytics.byMoveType.map((row) => `서비스:${row.moveType},${row.intakes}`)];
+  const lines = ['항목,값', `접수,${analytics.intakes}`, `예약,${analytics.bookings}`, `완료,${analytics.completed}`, `취소,${analytics.cancelled}`, `확정견적액,${analytics.confirmedEstimateAmountKrw}`, ...analytics.byMoveType.map((row) => `서비스:${row.moveType},${row.intakes}`), ...(analytics.byOriginRegion ?? []).map((row) => `지역:${row.originRegion},${row.intakes}`)];
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
