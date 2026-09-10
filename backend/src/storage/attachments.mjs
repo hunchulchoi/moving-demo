@@ -49,12 +49,13 @@ export async function createAttachment(client, input, { bucket }) {
 }
 
 export function toPublicAttachment(attachment) {
-  return {
+  const value = {
     id: attachment.id,
     purpose: attachment.purpose,
     contentType: attachment.content_type,
     byteSize: attachment.byte_size,
-    description: attachment.description ?? null,
     createdAt: attachment.created_at,
   };
+  if (attachment.description !== null && attachment.description !== undefined) value.description = attachment.description;
+  return value;
 }
