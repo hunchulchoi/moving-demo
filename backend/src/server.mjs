@@ -1,6 +1,7 @@
 import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
+import { listAdminIntakes } from "./admin-intakes.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -132,6 +133,24 @@ async function handleStaffList(request, response, client) {
   });
 }
 
+async function handleAdminIntakeList(request, response, client, url) {
+  const session = await findActiveSession(client, sessionToken(request.headers.cookie));
+  if (!session) {
+    sendJson(response, 401, { error: { code: "unauthenticated" } });
+    return;
+  }
+  const intakes = await listAdminIntakes(client, {
+    query: url.searchParams.get("query") ?? undefined,
+    status: url.searchParams.get("status") ?? undefined,
+    assigneeId: Number(url.searchParams.get("assigneeId")),
+    from: url.searchParams.get("from") ?? undefined,
+    to: url.searchParams.get("to") ?? undefined,
+    page: Number(url.searchParams.get("page")),
+    pageSize: Number(url.searchParams.get("pageSize")),
+  });
+  sendJson(response, 200, intakes);
+}
+
 export function createServer({ client }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -182,6 +201,12 @@ export function createServer({ client }) {
     }
     if (request.method === "GET" && url.pathname === "/api/v1/admin/staff") {
       handleStaffList(request, response, client).catch(() => {
+        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      });
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/api/v1/admin/intakes") {
+      handleAdminIntakeList(request, response, client, url).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
       });
       return;

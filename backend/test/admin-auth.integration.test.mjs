@@ -75,6 +75,35 @@ integration("allows only administrators to read staff accounts and never returns
   assert.equal(JSON.stringify(adminBody).includes("secret-hash"), false);
 });
 
+integration("lets an authenticated operator filter the intake list", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [operator] } = await client.query(
+    "INSERT INTO staff_account (email, password_hash, role) VALUES ($1, $2, 'operator') RETURNING id",
+    ["intake-operator@example.test", "hash"],
+  );
+  const { rows: [customer] } = await client.query(
+    "INSERT INTO customer (full_name, phone) VALUES ($1, $2) RETURNING id",
+    ["홍길동", "01012345678"],
+  );
+  await client.query(
+    `INSERT INTO intake (customer_id, status, intake_number, is_demo)
+     VALUES ($1, 'consulting', 'INT-HTTP-1', false)`,
+    [customer.id],
+  );
+  const token = await createSession(client, operator.id);
+
+  const anonymous = await fetch(`${base}/api/v1/admin/intakes`);
+  const response = await fetch(`${base}/api/v1/admin/intakes?status=consulting&page=1&pageSize=10`, {
+    headers: { cookie: `session=${token}` },
+  });
+  const body = await response.json();
+
+  assert.equal(anonymous.status, 401);
+  assert.equal(response.status, 200);
+  assert.equal(body.total, 1);
+  assert.equal(body.items[0].intakeNumber, "INT-HTTP-1");
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");
