@@ -166,8 +166,17 @@ export function createServer({ client }) {
       return;
     }
     if (request.method === "POST" && url.pathname === "/api/v1/public/intakes") {
-      handlePublicIntake(request, response, client).catch(() => {
-        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      handlePublicIntake(request, response, client).catch((error) => {
+        if (response.headersSent) return;
+        if (error.code === "validation_error") {
+          sendJson(response, 422, { error: { code: error.code, fields: error.fields } });
+          return;
+        }
+        if (error.code === "idempotency_conflict") {
+          sendJson(response, 409, { error: { code: error.code } });
+          return;
+        }
+        sendJson(response, 500, { error: { code: "internal_error" } });
       });
       return;
     }

@@ -51,6 +51,7 @@ integration("creates a public intake through the HTTP API without returning cont
       originSummary: "서울 강남구",
       destinationSummary: "서울 마포구",
       requestedDate: "2026-10-01",
+      consentVersion: "2026-09-10",
     }),
   });
   const body = await response.json();
@@ -58,4 +59,24 @@ integration("creates a public intake through the HTTP API without returning cont
   assert.equal(response.status, 201);
   assert.equal(body.status, "received");
   assert.equal(JSON.stringify(body).includes("01012345678"), false);
+});
+
+integration("returns a field-level 422 response when consent is missing", async (t) => {
+  const base = await withServer(t);
+  const response = await fetch(`${base}/api/v1/public/intakes`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": "public-intake-no-consent" },
+    body: JSON.stringify({
+      name: "홍길동",
+      phone: "01012345678",
+      originSummary: "서울 강남구",
+      destinationSummary: "서울 마포구",
+      requestedDate: "2026-10-01",
+    }),
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 422);
+  assert.equal(body.error.code, "validation_error");
+  assert.equal(body.error.fields.consentVersion, "required");
 });

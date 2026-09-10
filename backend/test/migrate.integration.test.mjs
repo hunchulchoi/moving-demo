@@ -42,5 +42,6 @@ integration("applies the foundation migration once inside an isolated schema", a
   assert.deepEqual(migrations.rows, [
     { filename: "001_backend_foundation.sql" },
     { filename: "002_demo_data_support.sql" },
+    { filename: "003_public_intake_consent.sql" },
   ]);
 });

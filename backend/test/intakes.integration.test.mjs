@@ -40,6 +40,7 @@ const input = {
   originSummary: "서울 강남구",
   destinationSummary: "서울 마포구",
   requestedDate: "2026-10-01",
+  consentVersion: "2026-09-10",
 };
 
 integration("reuses an idempotent public intake response without exposing contact details", async (t) => {
@@ -54,4 +55,16 @@ integration("reuses an idempotent public intake response without exposing contac
   assert.equal(JSON.stringify(first).includes("홍길동"), false);
   const counts = await client.query("SELECT (SELECT count(*) FROM customer) AS customers, (SELECT count(*) FROM intake) AS intakes");
   assert.deepEqual(counts.rows, [{ customers: "1", intakes: "1" }]);
+  const stored = await client.query("SELECT intake_number, consent_version, consented_at FROM intake");
+  assert.match(stored.rows[0].intake_number, /^INT-\d+$/);
+  assert.equal(stored.rows[0].consent_version, "2026-09-10");
+  assert.notEqual(stored.rows[0].consented_at, null);
+});
+
+integration("rejects an intake that omits its consent version", async (t) => {
+  const client = await withDatabase(t);
+  await assert.rejects(
+    createPublicIntake(client, { ...input, consentVersion: undefined }, { idempotencyKey: "intake-no-consent" }),
+    (error) => Boolean(error.code === "validation_error" && error.fields.consentVersion),
+  );
 });
