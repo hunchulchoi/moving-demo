@@ -38,8 +38,12 @@ const input = {
   name: "홍길동",
   phone: "01012345678",
   originSummary: "서울 강남구",
+  originDetail: "테헤란로 123, 101동 1001호",
   destinationSummary: "서울 마포구",
-  requestedDate: "2026-10-01",
+  destinationDetail: "월드컵로 45, 202동 303호",
+  moveType: "household",
+  moveSize: "m",
+  requestedDate: null,
   consentVersion: "2026-09-10",
 };
 
@@ -55,10 +59,21 @@ integration("reuses an idempotent public intake response without exposing contac
   assert.equal(JSON.stringify(first).includes("홍길동"), false);
   const counts = await client.query("SELECT (SELECT count(*) FROM customer) AS customers, (SELECT count(*) FROM intake) AS intakes");
   assert.deepEqual(counts.rows, [{ customers: "1", intakes: "1" }]);
-  const stored = await client.query("SELECT intake_number, consent_version, consented_at FROM intake");
+  const stored = await client.query(
+    `SELECT intake_number, consent_version, consented_at, requested_date,
+            origin_summary, origin_detail, destination_summary, destination_detail, move_type, move_size
+       FROM intake`,
+  );
   assert.match(stored.rows[0].intake_number, /^INT-\d+$/);
   assert.equal(stored.rows[0].consent_version, "2026-09-10");
   assert.notEqual(stored.rows[0].consented_at, null);
+  assert.equal(stored.rows[0].requested_date, null);
+  assert.equal(stored.rows[0].origin_summary, "서울 강남구");
+  assert.equal(stored.rows[0].origin_detail, "테헤란로 123, 101동 1001호");
+  assert.equal(stored.rows[0].destination_summary, "서울 마포구");
+  assert.equal(stored.rows[0].destination_detail, "월드컵로 45, 202동 303호");
+  assert.equal(stored.rows[0].move_type, "household");
+  assert.equal(stored.rows[0].move_size, "m");
 });
 
 integration("rejects an intake that omits its consent version", async (t) => {
@@ -66,5 +81,13 @@ integration("rejects an intake that omits its consent version", async (t) => {
   await assert.rejects(
     createPublicIntake(client, { ...input, consentVersion: undefined }, { idempotencyKey: "intake-no-consent" }),
     (error) => Boolean(error.code === "validation_error" && error.fields.consentVersion),
+  );
+});
+
+integration("rejects an intake with an unsupported move type", async (t) => {
+  const client = await withDatabase(t);
+  await assert.rejects(
+    createPublicIntake(client, { ...input, moveType: "unknown" }, { idempotencyKey: "intake-invalid-type" }),
+    (error) => Boolean(error.code === "validation_error" && error.fields.moveType === "invalid"),
   );
 });

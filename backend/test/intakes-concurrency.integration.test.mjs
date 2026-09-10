@@ -44,7 +44,11 @@ integration("returns one result when concurrent requests reuse the same idempote
     name: "홍길동",
     phone: "01012345678",
     originSummary: "서울 강남구",
+    originDetail: "테헤란로 123",
     destinationSummary: "서울 마포구",
+    destinationDetail: "월드컵로 45",
+    moveType: "household",
+    moveSize: "m",
     requestedDate: "2026-10-01",
     consentVersion: "2026-09-10",
   };

@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 
 const scope = "public_intake";
+const moveTypes = new Set(["studio", "household", "storage", "office"]);
+const moveSizes = new Set(["xs", "s", "m", "l"]);
 
 function fingerprint(input) {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
@@ -11,7 +13,11 @@ function validateInput(input, idempotencyKey) {
   if (typeof input?.name !== "string" || !input.name.trim()) fields.name = "required";
   if (typeof input?.phone !== "string" || !/^\d{9,15}$/.test(input.phone)) fields.phone = "invalid";
   if (typeof input?.originSummary !== "string" || !input.originSummary.trim()) fields.originSummary = "required";
+  if (typeof input?.originDetail !== "string" || !input.originDetail.trim()) fields.originDetail = "required";
   if (typeof input?.destinationSummary !== "string" || !input.destinationSummary.trim()) fields.destinationSummary = "required";
+  if (typeof input?.destinationDetail !== "string" || !input.destinationDetail.trim()) fields.destinationDetail = "required";
+  if (!moveTypes.has(input?.moveType)) fields.moveType = "invalid";
+  if (!moveSizes.has(input?.moveSize)) fields.moveSize = "invalid";
   if (input?.requestedDate !== null && (typeof input?.requestedDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.requestedDate))) {
     fields.requestedDate = "invalid";
   }
@@ -61,10 +67,21 @@ export async function createPublicIntake(client, input, { idempotencyKey }) {
     );
     const { rows: [intake] } = await client.query(
       `INSERT INTO intake (
-        customer_id, status, origin_summary, destination_summary, requested_date, consent_version, consented_at
-      ) VALUES ($1, 'received', $2, $3, $4, $5, now())
+        customer_id, status, origin_summary, origin_detail, destination_summary, destination_detail,
+        move_type, move_size, requested_date, consent_version, consented_at
+      ) VALUES ($1, 'received', $2, $3, $4, $5, $6, $7, $8, $9, now())
        RETURNING id`,
-      [customer.id, input.originSummary, input.destinationSummary, input.requestedDate, input.consentVersion],
+      [
+        customer.id,
+        input.originSummary,
+        input.originDetail,
+        input.destinationSummary,
+        input.destinationDetail,
+        input.moveType,
+        input.moveSize,
+        input.requestedDate,
+        input.consentVersion,
+      ],
     );
     const intakeNumber = `INT-${intake.id}`;
     await client.query("UPDATE intake SET intake_number = $2 WHERE id = $1", [intake.id, intakeNumber]);
