@@ -32,3 +32,24 @@ export async function findActiveSession(client, token, { now = new Date() } = {}
   if (rows.length === 0) return null;
   return { staffAccountId: rows[0].staff_account_id, role: rows[0].role };
 }
+
+export async function disableStaffAccount(client, staffAccountId, { now = new Date() } = {}) {
+  await client.query("BEGIN");
+  try {
+    await client.query(
+      "UPDATE staff_account SET is_active = false, updated_at = $2 WHERE id = $1",
+      [staffAccountId, now],
+    );
+    await client.query(
+      `UPDATE staff_session
+          SET invalidated_at = $2
+        WHERE staff_account_id = $1
+          AND invalidated_at IS NULL`,
+      [staffAccountId, now],
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}

@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { runMigrations } from "../src/migrate.mjs";
-import { createSession, findActiveSession } from "../src/auth/sessions.mjs";
+import { createSession, disableStaffAccount, findActiveSession } from "../src/auth/sessions.mjs";
 
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
 const databaseUrl = readDatabaseUrl();
@@ -58,5 +58,20 @@ integration("rejects a token when its staff account becomes inactive", async (t)
   const token = await createSession(client, staff.id);
   await client.query("UPDATE staff_account SET is_active = false WHERE id = $1", [staff.id]);
 
+  assert.equal(await findActiveSession(client, token), null);
+});
+
+integration("invalidates every existing session when an account is disabled", async (t) => {
+  const client = await withDatabase(t);
+  const { rows: [staff] } = await client.query(
+    "INSERT INTO staff_account (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id",
+    ["disable@example.test", "hash", "operator"],
+  );
+  const token = await createSession(client, staff.id);
+
+  await disableStaffAccount(client, staff.id);
+
+  const sessions = await client.query("SELECT invalidated_at FROM staff_session");
+  assert.notEqual(sessions.rows[0].invalidated_at, null);
   assert.equal(await findActiveSession(client, token), null);
 });
