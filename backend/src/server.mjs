@@ -12,7 +12,7 @@ import { analyticsCsv, getAnalytics } from "./analytics.mjs";
 import { addFieldMeasurement, createFieldRecord, deleteFieldMeasurement, getFieldRecordDetail, listFieldWork, submitFieldRecord, updateFieldMeasurement, updateFieldRecord } from "./field-records.mjs";
 import { createCompletionReport, getCompletionReport, resolveCompletionFollowUp, submitCompletionReport, updateCompletionReport } from "./completion-reports.mjs";
 import { listAuditEvents } from "./audit-events.mjs";
-import { createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviewConfiguration, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
+import { canConfirmReviewAttachmentUpload, createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviewConfiguration, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -315,6 +315,13 @@ async function handlePublicReviewAttachment(request, response, client, token, at
   sendJson(response, 201, { attachment: toPublicAttachment(attachment), uploadUrl });
 }
 
+async function handlePublicReviewAttachmentUploadComplete(response, client, token, attachmentId, attachmentStorage) {
+  if (!attachmentStorage?.verifyUpload || !attachmentStorage.downloadObject || !attachmentStorage.putObject || !attachmentStorage.processImage) { sendJson(response, 503, { error: { code: "storage_unavailable" } }); return; }
+  if (!await canConfirmReviewAttachmentUpload(client, token, attachmentId)) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
+  await confirmAttachmentUpload(client, attachmentId, { verifyUpload: attachmentStorage.verifyUpload, downloadObject: attachmentStorage.downloadObject, putObject: attachmentStorage.putObject, processImage: attachmentStorage.processImage });
+  response.writeHead(204); response.end();
+}
+
 async function handlePublicReviewAttachmentDownload(response, client, reviewId, attachmentId, attachmentStorage) {
   const attachment = await getPublicReviewAttachment(client, reviewId, attachmentId);
   if (!attachment) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
@@ -551,6 +558,8 @@ export function createServer({ client, attachmentStorage, logger } = {}) {
     if (request.method === "POST" && reviewTokenIssueMatch) { handleReviewTokenIssue(request, response, client, Number(reviewTokenIssueMatch[1])).catch((error) => { if (!response.headersSent && error.code === "not_eligible") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const reviewTokenRevokeMatch = url.pathname.match(/^\/api\/v1\/admin\/review-tokens\/([^/]+)$/);
     if (request.method === "DELETE" && reviewTokenRevokeMatch) { handleReviewTokenRevoke(request, response, client, reviewTokenRevokeMatch[1]).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const reviewAttachmentCompleteMatch = url.pathname.match(/^\/api\/v1\/public\/review-tokens\/([^/]+)\/attachments\/(\d+)\/complete$/);
+    if (request.method === "POST" && reviewAttachmentCompleteMatch) { handlePublicReviewAttachmentUploadComplete(response, client, reviewAttachmentCompleteMatch[1], Number(reviewAttachmentCompleteMatch[2]), attachmentStorage).catch((error) => { if (!response.headersSent && ["not_found", "upload_incomplete", "image_processing_failed"].includes(error.code)) sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const reviewAttachmentMatch = url.pathname.match(/^\/api\/v1\/public\/review-tokens\/([^/]+)\/attachments$/);
     if (request.method === "POST" && reviewAttachmentMatch) { handlePublicReviewAttachment(request, response, client, reviewAttachmentMatch[1], attachmentStorage).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code, fields: error.fields } }); else if (!response.headersSent && error.code === "invalid_token") sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const reviewConsentWithdrawalMatch = url.pathname.match(/^\/api\/v1\/public\/review-tokens\/([^/]+)\/publication-consent$/);

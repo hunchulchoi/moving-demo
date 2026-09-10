@@ -41,6 +41,18 @@ export async function createReviewAttachmentUpload(client, token, input, { bucke
     await client.query("COMMIT"); return attachment;
   } catch (error) { await client.query("ROLLBACK"); throw error; }
 }
+export async function canConfirmReviewAttachmentUpload(client, token, attachmentId, { now = new Date() } = {}) {
+  const result = await client.query(
+    `SELECT a.id
+       FROM review_token rt
+       JOIN review_token_attachment rta ON rta.review_token_id=rt.id
+       JOIN attachment a ON a.id=rta.attachment_id
+      WHERE rt.token_hash=$1 AND rt.revoked_at IS NULL AND rt.expires_at>$2
+        AND a.id=$3 AND a.deleted_at IS NULL`,
+    [hash(token), now, attachmentId],
+  );
+  return result.rowCount > 0;
+}
 export async function submitReview(client, token, input, { now = new Date() } = {}) {
   const attachmentIds = input?.attachmentIds ?? [];
   const normalizedAttachmentIds = Array.isArray(attachmentIds) ? attachmentIds.map(String) : [];
