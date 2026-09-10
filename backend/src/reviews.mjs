@@ -66,6 +66,18 @@ export async function getPublicReviewAttachment(client, reviewId, attachmentId) 
   if (!result.rowCount) return null;
   return { bucket: result.rows[0].bucket, objectKey: result.rows[0].object_key, contentType: result.rows[0].content_type };
 }
+export async function upsertAdminReviewReply(client, reviewId, input, { actorStaffAccountId }) {
+  if (typeof input?.body !== 'string' || !input.body.trim() || input.body.trim().length > 2000) { const error = new Error('invalid reply'); error.code = 'validation_error'; throw error; }
+  await client.query("BEGIN");
+  try {
+    const actor = await client.query("SELECT id FROM staff_account WHERE id=$1 AND role='admin' AND is_active=true", [actorStaffAccountId]); if (!actor.rowCount) { const error = new Error('forbidden'); error.code = 'forbidden'; throw error; }
+    const review = await client.query("SELECT id FROM review WHERE id=$1 FOR UPDATE", [reviewId]); if (!review.rowCount) { const error = new Error('not found'); error.code = 'not_found'; throw error; }
+    const previous = await client.query("SELECT body FROM review_admin_reply WHERE review_id=$1 FOR UPDATE", [reviewId]);
+    await client.query("INSERT INTO review_admin_reply (review_id,body,author_staff_account_id) VALUES ($1,$2,$3) ON CONFLICT (review_id) DO UPDATE SET body=EXCLUDED.body, author_staff_account_id=EXCLUDED.author_staff_account_id, updated_at=now()", [reviewId, input.body.trim(), actorStaffAccountId]);
+    await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id,before_data,after_data) VALUES ($1,'review.reply_changed','review',$2,$3,$4)", [actorStaffAccountId, reviewId, previous.rowCount ? { body: previous.rows[0].body } : null, { body: input.body.trim() }]);
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+}
 export async function listAdminReviews(client, { status } = {}) {
   if (status !== undefined && !['pending', 'published', 'blinded'].includes(status)) { const error = new Error('invalid review status'); error.code = 'validation_error'; throw error; }
   const result = await client.query(
