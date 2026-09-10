@@ -90,6 +90,17 @@ export async function deleteDraftAttachment(client, attachmentId) {
   } catch (error) { await client.query('ROLLBACK'); throw error; }
 }
 
+export async function getPrivateStaffAttachment(client, attachmentId) {
+  const { rows: [attachment] } = await client.query(
+    `SELECT object_key, content_type
+       FROM attachment
+      WHERE id=$1 AND deleted_at IS NULL AND uploaded_at IS NOT NULL
+        AND entity_type IN ('intake','field_record','completion_report')`,
+    [attachmentId],
+  );
+  return attachment ? { objectKey: attachment.object_key, contentType: attachment.content_type } : null;
+}
+
 export function toPublicAttachment(attachment) {
   const value = {
     id: attachment.id,
