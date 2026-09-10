@@ -123,6 +123,11 @@ integration("lets an authenticated operator filter the intake list", async (t) =
   assert.equal(body.items[0].intakeNumber, "INT-HTTP-1");
 });
 
+integration("returns non-demo intake and booking analytics for an authorized operator", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('analytics-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('통계고객','01022334455') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo,move_type,origin_summary) VALUES ($1,'booking_pending','INT-ANALYTICS',false,'household','서울 중구') RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',500000) RETURNING id",[intake.id]); await client.query("INSERT INTO booking (estimate_id,status,starts_at,ends_at) VALUES ($1,'completed','2026-10-01T00:00:00Z','2026-10-01T03:00:00Z')",[estimate.id]); const {rows:[estimate2]}=await client.query("INSERT INTO estimate (intake_id,version,status,amount_krw) VALUES ($1,2,'accepted',600000) RETURNING id",[intake.id]); await client.query("INSERT INTO booking (estimate_id,status,starts_at,ends_at) VALUES ($1,'cancelled','2026-10-02T00:00:00Z','2026-10-02T03:00:00Z')",[estimate2.id]);
+  const response=await fetch(`${base}/api/v1/admin/analytics?from=2020-01-01&to=2030-12-31`,{headers:{cookie:`session=${await createSession(client,operator.id)}`}}); const body=await response.json(); assert.equal(response.status,200); assert.equal(body.intakes,1); assert.equal(body.bookings,2); assert.equal(body.completed,1); assert.equal(body.cancelled,1); assert.equal(body.confirmedEstimateAmountKrw,500000); assert.deepEqual(body.byMoveType,[{moveType:'household',intakes:1}]);
+});
+
 integration("lets an authenticated operator create an auditable manual intake", async (t) => {
   const { base, client } = await withServer(t);
   const { rows: [operator] } = await client.query(
