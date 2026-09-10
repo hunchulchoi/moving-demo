@@ -8,9 +8,19 @@ test("uses TEST_DATABASE_URL instead of DATABASE_URL for test configuration", ()
     DATABASE_URL: "postgres://production.example/moving",
     S3_ENDPOINT: "http://minio.test:9000",
     S3_BUCKET: "moving-test",
+    S3_ACCESS_KEY_ID: "access",
+    S3_SECRET_ACCESS_KEY: "secret",
   });
 
   assert.equal(config.databaseUrl, "postgres://test.example/moving_test");
+  assert.equal(config.s3AccessKeyId, "access");
+});
+
+test("rejects a configuration without S3 signing credentials", () => {
+  assert.throws(
+    () => loadConfig({ TEST_DATABASE_URL: "postgres://test.example/moving_test", S3_ENDPOINT: "http://minio.test:9000", S3_BUCKET: "moving-test" }),
+    /S3 credentials are required/,
+  );
 });
 
 test("rejects a configuration without a database URL", () => {
