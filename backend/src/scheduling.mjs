@@ -16,8 +16,8 @@ export async function scheduleBooking(client, bookingId, input, { actorStaffAcco
 }
 
 export async function transitionBookingStatus(client, bookingId, input, { actorStaffAccountId } = {}) {
-  const allowed = { assigned: ['in_progress', 'cancelled'], in_progress: ['completed', 'cancelled'], scheduled: ['cancelled'] };
-  if (!['in_progress','completed','cancelled'].includes(input?.status) || typeof input?.reason !== 'string' || !input.reason.trim()) throw invalid();
+  const allowed = { assigned: ['in_progress', 'cancelled'], in_progress: ['cancelled'], scheduled: ['cancelled'] };
+  if (!['in_progress','cancelled'].includes(input?.status) || typeof input?.reason !== 'string' || !input.reason.trim()) throw invalid();
   await client.query('BEGIN');
   try {
     const booking = await client.query('SELECT status FROM booking WHERE id=$1 FOR UPDATE', [bookingId]); if (!booking.rowCount) { const error = new Error('not found'); error.code = 'not_found'; throw error; }
