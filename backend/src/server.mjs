@@ -2,7 +2,7 @@ import http from "node:http";
 import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
-import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
+import { createBookingFromEstimate, createEstimateVersion, issueEstimateAccessToken, listEstimateVersions, resolveEstimateAccessToken, revokeEstimateAccessToken } from "./estimates.mjs";
 import { confirmAttachmentUpload, createAttachment, deleteDraftAttachment, getPrivateStaffAttachment, toPublicAttachment } from "./storage/attachments.mjs";
 import { addTeamMember, addTeamUnavailability, addVehicleUnavailability, createTeam, createVehicle, getTeam, removeTeamMember, setTeamAvailability, setVehicleAvailability } from "./resources.mjs";
 import { scheduleBooking, transitionBookingStatus } from "./scheduling.mjs";
@@ -268,6 +268,24 @@ async function handleEstimateHistory(request, response, client, intakeId) {
   sendJson(response, 200, await listEstimateVersions(client, intakeId));
 }
 
+async function handleEstimateAccessTokenIssue(request, response, client, estimateId) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  const token = await issueEstimateAccessToken(client, estimateId, { actorStaffAccountId: session.staffAccountId });
+  sendJson(response, 201, { token });
+}
+
+async function handleEstimateAccessTokenRevoke(request, response, client, token) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  await revokeEstimateAccessToken(client, token, { actorStaffAccountId: session.staffAccountId });
+  response.writeHead(204); response.end();
+}
+
+async function handlePublicEstimateLink(response, client, token) {
+  const estimate = await resolveEstimateAccessToken(client, token);
+  if (!estimate) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
+  sendJson(response, 200, estimate);
+}
+
 async function handleIntakeAttachment(request, response, client, intakeId, attachmentStorage) {
   const session = await requireStaff(request, response, client); if (!session) return;
   if (!attachmentStorage) { sendJson(response, 503, { error: { code: "storage_unavailable" } }); return; }
@@ -498,6 +516,12 @@ export function createServer({ client, attachmentStorage }) {
     if (request.method === "POST" && estimateMatch) { handleEstimateCreate(request, response, client, Number(estimateMatch[1])).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const bookingMatch = url.pathname.match(/^\/api\/v1\/admin\/estimates\/(\d+)\/booking$/);
     if (request.method === "POST" && bookingMatch) { handleBookingCreate(request, response, client, Number(bookingMatch[1])).catch((error) => { if (!response.headersSent && ["validation_error", "not_bookable"].includes(error.code)) sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent && error.code === "booking_exists") sendJson(response, 409, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const estimateAccessTokenIssueMatch = url.pathname.match(/^\/api\/v1\/admin\/estimates\/(\d+)\/access-tokens$/);
+    if (request.method === "POST" && estimateAccessTokenIssueMatch) { handleEstimateAccessTokenIssue(request, response, client, Number(estimateAccessTokenIssueMatch[1])).catch((error) => { if (!response.headersSent && error.code === "not_eligible") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const estimateAccessTokenRevokeMatch = url.pathname.match(/^\/api\/v1\/admin\/estimate-access-tokens\/([^/]+)$/);
+    if (request.method === "DELETE" && estimateAccessTokenRevokeMatch) { handleEstimateAccessTokenRevoke(request, response, client, estimateAccessTokenRevokeMatch[1]).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const publicEstimateLinkMatch = url.pathname.match(/^\/api\/v1\/public\/estimate-links\/([^/]+)$/);
+    if (request.method === "GET" && publicEstimateLinkMatch) { handlePublicEstimateLink(response, client, publicEstimateLinkMatch[1]).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const attachmentMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)\/attachments$/);
     if (request.method === "POST" && attachmentMatch) { handleIntakeAttachment(request, response, client, Number(attachmentMatch[1]), attachmentStorage).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code, fields: error.fields } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/admin/reviews") { handleAdminReviewList(request, response, client, url).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }

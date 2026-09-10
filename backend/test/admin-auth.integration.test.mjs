@@ -418,6 +418,39 @@ integration("lets staff revoke an issued review token", async (t) => {
   const issued=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/review-token`,{method:'POST',headers:{cookie}}); const {token}=await issued.json(); const response=await fetch(`${base}/api/v1/admin/review-tokens/${token}`,{method:'DELETE',headers:{cookie}}); const {rows:[row]}=await client.query('SELECT revoked_at FROM review_token WHERE booking_id=$1',[booking.id]); assert.equal(response.status,204); assert.ok(row.revoked_at);
 });
 
+integration("issues, resolves, reissues, and revokes a privacy-safe estimate link", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [operator] } = await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('estimate-link-operator@test','hash','operator') RETURNING id");
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name,phone) VALUES ('견적링크고객','01010101212') RETURNING id");
+  const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo,move_type,origin_summary,destination_summary) VALUES ($1,'estimate_proposed','INT-ESTIMATE-LINK',false,'household','서울 마포구','경기 고양시') RETURNING id", [customer.id]);
+  const { rows: [estimate] } = await client.query("INSERT INTO estimate (intake_id,status,amount_krw,version,is_mock,work_conditions) VALUES ($1,'accepted',345000,2,false,$2) RETURNING id", [intake.id, { crew: 3, note: '오전 방문' }]);
+  const cookie = `session=${await createSession(client, operator.id)}`;
+
+  const issued = await fetch(`${base}/api/v1/admin/estimates/${estimate.id}/access-tokens`, { method: 'POST', headers: { cookie } });
+  const { token } = await issued.json();
+  const resolved = await fetch(`${base}/api/v1/public/estimate-links/${token}`);
+  const body = await resolved.json();
+  const reissued = await fetch(`${base}/api/v1/admin/estimates/${estimate.id}/access-tokens`, { method: 'POST', headers: { cookie } });
+  const { token: replacement } = await reissued.json();
+  const stale = await fetch(`${base}/api/v1/public/estimate-links/${token}`);
+  const active = await fetch(`${base}/api/v1/public/estimate-links/${replacement}`);
+  const revoked = await fetch(`${base}/api/v1/admin/estimate-access-tokens/${replacement}`, { method: 'DELETE', headers: { cookie } });
+  const inaccessible = await fetch(`${base}/api/v1/public/estimate-links/${replacement}`);
+
+  assert.equal(issued.status, 201);
+  assert.match(token, /^[A-Za-z0-9_-]{40,}$/);
+  assert.equal(resolved.status, 200);
+  assert.deepEqual(body, { estimate: { status: 'accepted', amountKrw: 345000, version: 2, workConditions: { crew: 3, note: '오전 방문' } }, move: { moveType: 'household', originSummary: '서울 마포구', destinationSummary: '경기 고양시' } });
+  assert.equal(JSON.stringify(body).includes(String(estimate.id)), false);
+  assert.equal(JSON.stringify(body).includes('01010101212'), false);
+  assert.equal(reissued.status, 201);
+  assert.notEqual(replacement, token);
+  assert.equal(stale.status, 404);
+  assert.equal(active.status, 200);
+  assert.equal(revoked.status, 204);
+  assert.equal(inaccessible.status, 404);
+});
+
 integration("lists pending reviews for an authenticated administrator", async (t) => {
   const { base, client } = await withServer(t); const {rows:[admin]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('review-list-admin@test','hash','admin') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('검수후기','01067676767') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'completed','INT-REV-LIST',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]); const {rows:[review]}=await client.query("INSERT INTO review (booking_id,rating,body,consented_for_publication,status) VALUES ($1,4,'검수할 후기',true,'pending') RETURNING id",[booking.id]);
   const cookie=`session=${await createSession(client,admin.id)}`; const response=await fetch(`${base}/api/v1/admin/reviews?status=pending&query=검수후기&minRating=4&maxRating=4`,{headers:{cookie}}); const body=await response.json(); const excluded=await fetch(`${base}/api/v1/admin/reviews?status=pending&minRating=5`,{headers:{cookie}}); const excludedBody=await excluded.json(); assert.equal(response.status,200); assert.deepEqual(body,[{id:review.id,rating:4,body:'검수할 후기',status:'pending',consentedForPublication:true}]); assert.deepEqual(excludedBody,[]);

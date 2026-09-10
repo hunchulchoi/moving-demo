@@ -43,3 +43,44 @@ export async function listEstimateVersions(client, intakeId) {
     createdAt: estimate.created_at.toISOString(),
   }));
 }
+
+export async function issueEstimateAccessToken(client, estimateId, { actorStaffAccountId, now = new Date() }) {
+  await client.query("BEGIN");
+  try {
+    const estimate = await client.query("SELECT id FROM estimate WHERE id=$1 AND status='accepted' AND is_mock=false FOR UPDATE", [estimateId]);
+    if (!estimate.rowCount) { const error = new Error("estimate not eligible"); error.code = "not_eligible"; throw error; }
+    await client.query("UPDATE estimate_access_token SET revoked_at=$2 WHERE estimate_id=$1 AND revoked_at IS NULL", [estimateId, now]);
+    const token = randomBytes(32).toString("base64url");
+    await client.query("INSERT INTO estimate_access_token (estimate_id,token_hash,expires_at,issued_by_staff_account_id) VALUES ($1,$2,$3,$4)", [estimateId, hashToken(token), new Date(now.getTime() + 1000 * 60 * 60 * 24 * 14), actorStaffAccountId]);
+    await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id) VALUES ($1,'estimate.access_link_issued','estimate',$2)", [actorStaffAccountId, estimateId]);
+    await client.query("COMMIT");
+    return token;
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+}
+
+export async function revokeEstimateAccessToken(client, token, { actorStaffAccountId } = {}) {
+  await client.query("BEGIN");
+  try {
+    const result = await client.query("UPDATE estimate_access_token SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL RETURNING estimate_id", [hashToken(token)]);
+    if (result.rowCount && actorStaffAccountId) await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id) VALUES ($1,'estimate.access_link_revoked','estimate',$2)", [actorStaffAccountId, result.rows[0].estimate_id]);
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+}
+
+export async function resolveEstimateAccessToken(client, token, { now = new Date() } = {}) {
+  const result = await client.query(
+    `SELECT e.status, e.amount_krw, e.version, e.work_conditions, i.move_type, i.origin_summary, i.destination_summary
+       FROM estimate_access_token token
+       JOIN estimate e ON e.id=token.estimate_id
+       JOIN intake i ON i.id=e.intake_id
+      WHERE token.token_hash=$1 AND token.revoked_at IS NULL AND token.expires_at>$2
+        AND e.status='accepted' AND e.is_mock=false`,
+    [hashToken(token), now],
+  );
+  if (!result.rowCount) return null;
+  const row = result.rows[0];
+  return { estimate: { status: row.status, amountKrw: row.amount_krw, version: row.version, workConditions: row.work_conditions }, move: { moveType: row.move_type, originSummary: row.origin_summary, destinationSummary: row.destination_summary } };
+}
+import { createHash, randomBytes } from "node:crypto";
+
+const hashToken = (token) => createHash("sha256").update(token).digest("hex");
