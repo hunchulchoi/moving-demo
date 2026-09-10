@@ -7,7 +7,7 @@ import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs"
 import { addTeamUnavailability, createTeam, createVehicle } from "./resources.mjs";
 import { scheduleBooking, transitionBookingStatus } from "./scheduling.mjs";
 import { analyticsCsv, getAnalytics } from "./analytics.mjs";
-import { createFieldRecord } from "./field-records.mjs";
+import { addFieldMeasurement, createFieldRecord } from "./field-records.mjs";
 import { createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviewConfiguration, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
@@ -202,6 +202,7 @@ async function handleBookingStatus(request, response, client, bookingId) { const
 async function handleAnalytics(request, response, client, url) { const session = await requireStaff(request, response, client); if (!session) return; sendJson(response, 200, await getAnalytics(client, { from: url.searchParams.get('from'), to: url.searchParams.get('to') })); }
 async function handleAnalyticsCsv(request, response, client, url) { const session = await requireStaff(request, response, client); if (!session) return; const analytics = await getAnalytics(client, { from: url.searchParams.get('from'), to: url.searchParams.get('to') }); response.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="analytics.csv"' }); response.end(analyticsCsv(analytics)); }
 async function handleFieldRecordCreate(request,response,client){const session=await requireStaff(request,response,client);if(!session)return;sendJson(response,201,await createFieldRecord(client,await readJson(request),{actorStaffAccountId:session.staffAccountId}));}
+async function handleFieldMeasurementCreate(request,response,client,fieldRecordId){const session=await requireStaff(request,response,client);if(!session)return;sendJson(response,201,await addFieldMeasurement(client,fieldRecordId,await readJson(request),{actorStaffAccountId:session.staffAccountId}));}
 
 async function handleAssignment(request, response, client, intakeId) {
   const session = await requireStaff(request, response, client); if (!session) return;
@@ -398,6 +399,8 @@ export function createServer({ client, attachmentStorage }) {
     if (request.method === 'GET' && url.pathname === '/api/v1/admin/analytics.csv') { handleAnalyticsCsv(request, response, client, url).catch((error) => { if (!response.headersSent && error.code === 'validation_error') sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: 'internal_error' } }); }); return; }
     if (request.method === 'GET' && url.pathname === '/api/v1/admin/analytics') { handleAnalytics(request, response, client, url).catch((error) => { if (!response.headersSent && error.code === 'validation_error') sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: 'internal_error' } }); }); return; }
     if (request.method === 'POST' && url.pathname === '/api/v1/admin/field-records') { handleFieldRecordCreate(request,response,client).catch((error)=>{if(!response.headersSent&&error.code==='not_found')sendJson(response,404,{error:{code:error.code}});else if(!response.headersSent&&['validation_error','record_exists'].includes(error.code))sendJson(response,422,{error:{code:error.code}});else if(!response.headersSent)sendJson(response,500,{error:{code:'internal_error'}});});return; }
+    const fieldMeasurementMatch=url.pathname.match(/^\/api\/v1\/admin\/field-records\/(\d+)\/measurements$/);
+    if(request.method==='POST'&&fieldMeasurementMatch){handleFieldMeasurementCreate(request,response,client,Number(fieldMeasurementMatch[1])).catch((error)=>{if(!response.headersSent&&error.code==='not_found')sendJson(response,404,{error:{code:error.code}});else if(!response.headersSent&&error.code==='version_conflict')sendJson(response,409,{error:{code:error.code}});else if(!response.headersSent&&['validation_error','not_editable'].includes(error.code))sendJson(response,422,{error:{code:error.code}});else if(!response.headersSent)sendJson(response,500,{error:{code:'internal_error'}});});return;}
     if (request.method === "GET" && url.pathname === "/api/v1/admin/intakes") {
       handleAdminIntakeList(request, response, client, url).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
