@@ -8,6 +8,7 @@ const status = document.querySelector("#form-status");
 const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착 지역을 알려주세요.", "희망 일정을 알려주세요.", "상담 연락처를 알려주세요.", "입력 조건을 확인했어요."];
 const dateInput = form.elements.moveDate;
 const dateUnknown = form.elements.dateUnknown;
+const dateBadge = form.querySelector("#date-badge");
 const conditionSummary = document.querySelector("#condition-summary");
 const summaryFallback = document.querySelector(".summary-fallback");
 const postcodeDialog = document.querySelector("#postcode-dialog");
@@ -18,6 +19,37 @@ let current = 0;
 let transitionLocked = false;
 let activeAddressTarget = null;
 
+const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
+
+const formatDateWithDay = (dateStr) => {
+  if (!dateStr || typeof dateStr !== "string") return "";
+  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return dateStr;
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+  const dateObj = new Date(year, month - 1, day);
+  if (isNaN(dateObj.getTime())) return dateStr;
+  const dayName = WEEKDAY_NAMES[dateObj.getDay()];
+  const mm = String(month).padStart(2, "0");
+  const dd = String(day).padStart(2, "0");
+  return `${year}-${mm}-${dd}(${dayName})`;
+};
+
+const updateDateDisplay = () => {
+  if (!dateBadge) return;
+  if (dateUnknown.checked) {
+    dateBadge.textContent = "선택된 일정: 날짜 미정";
+    dateBadge.hidden = false;
+  } else if (dateInput.value) {
+    dateBadge.textContent = `선택된 일정: ${formatDateWithDay(dateInput.value)}`;
+    dateBadge.hidden = false;
+  } else {
+    dateBadge.textContent = "";
+    dateBadge.hidden = true;
+  }
+};
+
 const fieldsForCurrentStep = () => [...steps[current].querySelectorAll("[required]")];
 const setStatus = (message) => { status.textContent = message; };
 const clearFieldErrors = () => fieldsForCurrentStep().forEach((field) => field.removeAttribute("aria-invalid"));
@@ -25,6 +57,7 @@ const syncDateFlexibility = () => {
   dateInput.disabled = dateUnknown.checked;
   dateInput.required = !dateUnknown.checked;
   if (dateUnknown.checked) dateInput.value = "";
+  updateDateDisplay();
 };
 const saveDraft = () => {
   const draft = Object.fromEntries(draftFields.map((name) => {
@@ -51,7 +84,7 @@ const buildConditionSummary = () => [
   `- 짐 규모: ${form.elements.moveSize.value || "미입력"}`,
   `- 출발지: ${[form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ") || "미입력"}`,
   `- 도착지: ${[form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ") || "미입력"}`,
-  `- 이사 예정일: ${dateUnknown.checked ? "미정" : (dateInput.value || "미입력")}`,
+  `- 이사 예정일: ${dateUnknown.checked ? "미정" : (formatDateWithDay(dateInput.value) || "미입력")}`,
 ].join("\n");
 const showSummaryFallback = (summary) => {
   conditionSummary.value = summary;
@@ -92,7 +125,25 @@ const render = ({ focusStep = false } = {}) => {
   summaryFallback.hidden = true;
   syncDateFlexibility();
   clearFieldErrors();
-  setStatus(current === 4 ? "현재 입력 조건을 확인했습니다. 실제 접수는 전송되지 않았습니다." : "");
+  if (current === 4) {
+    const summaryList = form.querySelector("#summary-list");
+    if (summaryList) {
+      const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ") || "미입력";
+      const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ") || "미입력";
+      const dateText = dateUnknown.checked ? "미정" : (formatDateWithDay(dateInput.value) || "미입력");
+      summaryList.innerHTML = `
+        <li><strong>이사 유형</strong><span>${form.elements.moveType.value || "미입력"}</span></li>
+        <li><strong>짐 규모</strong><span>${form.elements.moveSize.value || "미입력"}</span></li>
+        <li><strong>출발지</strong><span>${originText}</span></li>
+        <li><strong>도착지</strong><span>${destText}</span></li>
+        <li><strong>이사 예정일</strong><span>${dateText}</span></li>
+      `;
+    }
+    conditionSummary.value = buildConditionSummary();
+    setStatus("현재 입력 조건을 확인했습니다. 실제 접수는 전송되지 않았습니다.");
+  } else {
+    setStatus("");
+  }
   if (focusStep) queueMicrotask(() => steps[current].querySelector("select, input, button")?.focus());
 };
 
@@ -159,9 +210,10 @@ const openPostcode = (targetName) => {
   }).embed(postcodeContainer);
 };
 
-form.addEventListener("input", () => { clearFieldErrors(); saveDraft(); });
+form.addEventListener("input", () => { clearFieldErrors(); updateDateDisplay(); saveDraft(); });
 form.addEventListener("change", (event) => {
   if (event.target.name === "dateUnknown") syncDateFlexibility();
+  updateDateDisplay();
   clearFieldErrors();
   saveDraft();
 });
