@@ -6,14 +6,15 @@ export async function createAttachment(client, input, { bucket }) {
   if (typeof input?.contentType !== 'string' || !input.contentType.trim()) fields.contentType = 'required';
   if (input?.purpose === 'customer_review' && !['image/jpeg', 'image/png', 'image/webp'].includes(input?.contentType)) fields.contentType = 'invalid';
   if (!Number.isInteger(input?.byteSize) || input.byteSize <= 0) fields.byteSize = 'invalid';
+  if (input?.description !== undefined && (typeof input.description !== 'string' || input.description.length > 1000)) fields.description = 'invalid';
   if (typeof input?.checksumSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(input.checksumSha256)) fields.checksumSha256 = 'invalid';
   if (Object.keys(fields).length) { const error = new Error('invalid attachment input'); error.code = 'validation_error'; error.fields = fields; throw error; }
   const objectKey = `attachments/${randomBytes(24).toString("base64url")}`;
   const { rows: [attachment] } = await client.query(
     `INSERT INTO attachment (
-       entity_type, entity_id, purpose, bucket, object_key, content_type, byte_size, checksum_sha256
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     RETURNING id, purpose, bucket, object_key, content_type, byte_size, created_at`,
+       entity_type, entity_id, purpose, bucket, object_key, content_type, byte_size, checksum_sha256, description
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     RETURNING id, purpose, bucket, object_key, content_type, byte_size, description, created_at`,
     [
       input.entityType,
       input.entityId,
@@ -23,6 +24,7 @@ export async function createAttachment(client, input, { bucket }) {
       input.contentType,
       input.byteSize,
       input.checksumSha256,
+      input.description?.trim() || null,
     ],
   );
   return {
@@ -32,6 +34,7 @@ export async function createAttachment(client, input, { bucket }) {
     objectKey: attachment.object_key,
     contentType: attachment.content_type,
     byteSize: attachment.byte_size,
+    description: attachment.description,
     createdAt: attachment.created_at,
   };
 }
@@ -42,6 +45,7 @@ export function toPublicAttachment(attachment) {
     purpose: attachment.purpose,
     contentType: attachment.content_type,
     byteSize: attachment.byte_size,
+    description: attachment.description ?? null,
     createdAt: attachment.created_at,
   };
 }
