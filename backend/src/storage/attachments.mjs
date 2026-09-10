@@ -7,7 +7,7 @@ export async function createAttachment(client, input, { bucket }) {
   if (typeof input?.contentType !== 'string' || !input.contentType.trim()) fields.contentType = 'required';
   if (['customer_review', 'field_report'].includes(input?.purpose) && !imageTypes.includes(input?.contentType)) fields.contentType = ['image/heic', 'image/heif'].includes(input?.contentType) ? 'convert_to_jpeg_png_or_webp' : 'invalid';
   if (!Number.isInteger(input?.byteSize) || input.byteSize <= 0) fields.byteSize = 'invalid';
-  if (input?.purpose === 'field_report' && input?.byteSize > 10 * 1024 * 1024) fields.byteSize = 'too_large';
+  if (['customer_review', 'field_report'].includes(input?.purpose) && input?.byteSize > 10 * 1024 * 1024) fields.byteSize = 'too_large';
   if (input?.description !== undefined && (typeof input.description !== 'string' || input.description.length > 1000)) fields.description = 'invalid';
   if (typeof input?.checksumSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(input.checksumSha256)) fields.checksumSha256 = 'invalid';
   if (Object.keys(fields).length) { const error = new Error('invalid attachment input'); error.code = 'validation_error'; error.fields = fields; throw error; }

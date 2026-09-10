@@ -73,3 +73,8 @@ integration("returns a conversion hint when an iPhone HEIC photo is unsupported"
   const client = await withDatabase(t);
   await assert.rejects(createAttachment(client, { entityType: 'review', entityId: 1, purpose: 'customer_review', contentType: 'image/heic', byteSize: 1, checksumSha256: 'd'.repeat(64) }, { bucket: 'moving-private' }), (error) => error.code === 'validation_error' && error.fields.contentType === 'convert_to_jpeg_png_or_webp');
 });
+
+integration("rejects an oversized customer review photo before issuing an upload URL", async (t) => {
+  const client = await withDatabase(t);
+  await assert.rejects(createAttachment(client, { entityType: 'review', entityId: 1, purpose: 'customer_review', contentType: 'image/jpeg', byteSize: 10 * 1024 * 1024 + 1, checksumSha256: 'e'.repeat(64) }, { bucket: 'moving-private' }), (error) => error.code === 'validation_error' && error.fields.byteSize === 'too_large');
+});
