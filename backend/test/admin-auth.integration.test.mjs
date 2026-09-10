@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+import { createSession } from "../src/auth/sessions.mjs";
+import { runMigrations } from "../src/migrate.mjs";
+import { createServer } from "../src/server.mjs";
+
+const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
+const databaseUrl = readDatabaseUrl();
+
+function readDatabaseUrl() {
+  if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
+  const envPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env");
+  const line = readFileSync(envPath, "utf8").split(/\r?\n/)
+    .find((value) => value.startsWith("DATABASE_URL="));
+  return line?.slice("DATABASE_URL=".length).replace(/^"|"$/g, "") ?? "";
+}
+
+async function withServer(t) {
+  assert.ok(databaseUrl, "DATABASE_URL or TEST_DATABASE_URL is required");
+  const schema = `backend_test_${randomUUID().replaceAll("-", "")}`;
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  await client.query(`CREATE SCHEMA "${schema}"`);
+  await client.query(`SET search_path TO "${schema}"`);
+  await runMigrations(client);
+  const server = createServer({ client });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(async () => {
+    server.close();
+    await once(server, "close");
+    await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await client.end();
+  });
+  return { base, client };
+}
+
+integration("allows only administrators to read staff accounts and never returns password hashes", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows } = await client.query(
+    `INSERT INTO staff_account (email, password_hash, role)
+     VALUES ($1, $2, $3), ($4, $5, $6)
+     RETURNING id, role`,
+    ["admin@example.test", "admin-secret-hash", "admin", "operator@example.test", "operator-secret-hash", "operator"],
+  );
+  const admin = rows.find((staff) => staff.role === "admin");
+  const operator = rows.find((staff) => staff.role === "operator");
+  const adminToken = await createSession(client, admin.id);
+  const operatorToken = await createSession(client, operator.id);
+
+  const anonymous = await fetch(`${base}/api/v1/admin/staff`);
+  const operatorResponse = await fetch(`${base}/api/v1/admin/staff`, {
+    headers: { cookie: `session=${operatorToken}` },
+  });
+  const adminResponse = await fetch(`${base}/api/v1/admin/staff`, {
+    headers: { cookie: `session=${adminToken}` },
+  });
+  const adminBody = await adminResponse.json();
+
+  assert.equal(anonymous.status, 401);
+  assert.equal(operatorResponse.status, 403);
+  assert.equal(adminResponse.status, 200);
+  assert.deepEqual(adminBody.staff.map(({ email, role }) => ({ email, role })), [
+    { email: "admin@example.test", role: "admin" },
+    { email: "operator@example.test", role: "operator" },
+  ]);
+  assert.equal(JSON.stringify(adminBody).includes("secret-hash"), false);
+});
