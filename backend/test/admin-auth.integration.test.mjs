@@ -23,7 +23,7 @@ function readDatabaseUrl() {
   return line?.slice("DATABASE_URL=".length).replace(/^"|"$/g, "") ?? "";
 }
 
-async function withServer(t) {
+async function withServer(t, { verifyUpload = async () => ({ ContentLength: 10, ContentType: "image/jpeg" }) } = {}) {
   assert.ok(databaseUrl, "DATABASE_URL or TEST_DATABASE_URL is required");
   const schema = `backend_test_${randomUUID().replaceAll("-", "")}`;
   const client = new pg.Client({ connectionString: databaseUrl });
@@ -31,7 +31,7 @@ async function withServer(t) {
   await client.query(`CREATE SCHEMA "${schema}"`);
   await client.query(`SET search_path TO "${schema}"`);
   await runMigrations(client);
-  const server = createServer({ client, attachmentStorage: { bucket: "moving-private", createUploadUrl: async () => "https://minio.test/upload", createDownloadUrl: async () => "https://minio.test/download", verifyUpload: async () => ({ ContentLength: 10 }) } });
+  const server = createServer({ client, attachmentStorage: { bucket: "moving-private", createUploadUrl: async () => "https://minio.test/upload", createDownloadUrl: async () => "https://minio.test/download", verifyUpload } });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -138,6 +138,12 @@ integration("requires a no-photo reason and exposes a completion report with pri
   const { base, client } = await withServer(t); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('report-detail-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('보고서조회','01076762222') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'booking_pending','INT-REPORT-DETAIL',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'in_progress') RETURNING id",[estimate.id]); const cookie=`session=${await createSession(client,operator.id)}`;
   const draft=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report`,{method:'PUT',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({actualEndedAt:'2026-10-15T12:00:00+09:00',exceptionPresent:false,followUpRequired:false})}); const missingReason=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report/submit`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({expectedVersion:(await draft.json()).version})}); const attachmentResponse=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report/attachments`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({contentType:'image/png',byteSize:10,checksumSha256:'9'.repeat(64),description:'파손 부위'})}); const detail=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report`,{headers:{cookie}}); const detailBody=await detail.json();
   assert.equal(missingReason.status,422); assert.equal(attachmentResponse.status,201); assert.equal(detail.status,200); assert.equal(detailBody.attachments.length,1); assert.equal(detailBody.attachments[0].description,'파손 부위'); assert.equal('objectKey' in detailBody.attachments[0],false);
+});
+
+integration("rejects completion photo confirmation when object metadata has a different MIME type", async (t) => {
+  const { base, client } = await withServer(t, { verifyUpload: async () => ({ ContentLength: 10, ContentType: 'image/png' }) }); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('report-mime-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('형식검증','01076762222') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'booking_pending','INT-REPORT-MIME',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'in_progress') RETURNING id",[estimate.id]); const cookie=`session=${await createSession(client,operator.id)}`;
+  await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report`,{method:'PUT',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({actualEndedAt:'2026-10-15T12:00:00+09:00',exceptionPresent:false,followUpRequired:false})}); const attachment=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report/attachments`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({contentType:'image/jpeg',byteSize:10,checksumSha256:'7'.repeat(64)})}); const attachmentBody=await attachment.json(); const confirmed=await fetch(`${base}/api/v1/admin/attachments/${attachmentBody.attachment.id}/complete`,{method:'POST',headers:{cookie}});
+  assert.equal(attachment.status,201); assert.equal(confirmed.status,422); assert.deepEqual(await confirmed.json(),{error:{code:'upload_incomplete'}});
 });
 
 integration("updates a completion-report draft with a versioned revision history", async (t) => {

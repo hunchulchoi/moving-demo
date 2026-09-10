@@ -50,7 +50,7 @@ export async function createAttachment(client, input, { bucket }) {
 
 export async function confirmAttachmentUpload(client, attachmentId, { verifyUpload }) {
   const { rows: [attachment] } = await client.query(
-    `SELECT id, object_key, byte_size, uploaded_at
+    `SELECT id, object_key, content_type, byte_size, uploaded_at
        FROM attachment
       WHERE id=$1 AND deleted_at IS NULL`,
     [attachmentId],
@@ -60,7 +60,7 @@ export async function confirmAttachmentUpload(client, attachmentId, { verifyUplo
   let object;
   try { object = await verifyUpload({ objectKey: attachment.object_key }); }
   catch { const error = new Error('upload incomplete'); error.code = 'upload_incomplete'; throw error; }
-  if (Number(object?.ContentLength) !== Number(attachment.byte_size)) {
+  if (Number(object?.ContentLength) !== Number(attachment.byte_size) || object?.ContentType?.split(';', 1)[0] !== attachment.content_type) {
     const error = new Error('upload incomplete'); error.code = 'upload_incomplete'; throw error;
   }
   await client.query('UPDATE attachment SET uploaded_at=now() WHERE id=$1 AND uploaded_at IS NULL', [attachment.id]);
