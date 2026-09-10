@@ -360,6 +360,10 @@ export function createServer({ client, attachmentStorage }) {
       sendJson(response, 200, { status: "ok" });
       return;
     }
+    if (request.method === "GET" && url.pathname === "/ready") {
+      Promise.resolve(client.query('SELECT 1')).then(() => sendJson(response, 200, { status: 'ready' })).catch(() => sendJson(response, 503, { status: 'unavailable' }));
+      return;
+    }
     if (request.method === "POST" && url.pathname === "/api/v1/admin/sessions") {
       handleLogin(request, response, client).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });

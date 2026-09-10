@@ -1,0 +1,34 @@
+services:
+  moving-api:
+    build:
+      context: ./backend
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then((response) => { if (!response.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    networks:
+      - traefik_default
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.moving-api.rule: "Host(`${MOVING_API_HOST:-api.ongim.devfor.link}`)"
+      traefik.http.routers.moving-api.entrypoints: "websecure"
+      traefik.http.routers.moving-api.tls: "true"
+      traefik.http.services.moving-api.loadbalancer.server.port: "3000"
+
+networks:
+  traefik_default:
+    external: true
