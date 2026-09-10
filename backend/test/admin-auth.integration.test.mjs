@@ -76,6 +76,12 @@ integration("allows only administrators to read staff accounts and never returns
   assert.equal(JSON.stringify(adminBody).includes("secret-hash"), false);
 });
 
+integration("lets an administrator register a team, vehicle, and scheduled team unavailability", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[admin]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('resource-admin@test','hash','admin') RETURNING id"); const cookie=`session=${await createSession(client,admin.id)}`;
+  const teamResponse=await fetch(`${base}/api/v1/admin/teams`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({name:'강남 1팀'})}); const team=await teamResponse.json(); const vehicleResponse=await fetch(`${base}/api/v1/admin/vehicles`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({name:'1톤 탑차',plateNumber:'12가3456',teamId:team.id})}); const vehicle=await vehicleResponse.json(); const unavailableResponse=await fetch(`${base}/api/v1/admin/teams/${team.id}/unavailability`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({startsAt:'2026-10-01T00:00:00+09:00',endsAt:'2026-10-02T00:00:00+09:00',reason:'정기 휴무'})});
+  assert.equal(teamResponse.status,201); assert.equal(vehicleResponse.status,201); assert.equal(unavailableResponse.status,201); assert.equal(vehicle.teamId,team.id);
+});
+
 integration("lets an authenticated operator filter the intake list", async (t) => {
   const { base, client } = await withServer(t);
   const { rows: [operator] } = await client.query(

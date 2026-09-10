@@ -4,6 +4,7 @@ import { changeStaffRole, createSession, disableStaffAccount, findActiveSession,
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
 import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs";
+import { addTeamUnavailability, createTeam, createVehicle } from "./resources.mjs";
 import { createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviewConfiguration, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
@@ -183,6 +184,16 @@ async function requireStaff(request, response, client) {
   if (!session) { sendJson(response, 401, { error: { code: "unauthenticated" } }); return null; }
   return session;
 }
+
+async function requireAdmin(request, response, client) {
+  const session = await requireStaff(request, response, client); if (!session) return null;
+  if (session.role !== 'admin') { sendJson(response, 403, { error: { code: 'forbidden' } }); return null; }
+  return session;
+}
+
+async function handleTeamCreate(request, response, client) { const session = await requireAdmin(request, response, client); if (!session) return; sendJson(response, 201, await createTeam(client, await readJson(request))); }
+async function handleVehicleCreate(request, response, client) { const session = await requireAdmin(request, response, client); if (!session) return; sendJson(response, 201, await createVehicle(client, await readJson(request))); }
+async function handleTeamUnavailability(request, response, client, teamId) { const session = await requireAdmin(request, response, client); if (!session) return; sendJson(response, 201, await addTeamUnavailability(client, teamId, await readJson(request))); }
 
 async function handleAssignment(request, response, client, intakeId) {
   const session = await requireStaff(request, response, client); if (!session) return;
@@ -368,6 +379,10 @@ export function createServer({ client, attachmentStorage }) {
       });
       return;
     }
+    if (request.method === "POST" && url.pathname === "/api/v1/admin/teams") { handleTeamCreate(request, response, client).catch((error) => { if (!response.headersSent && error.code === 'validation_error') sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: 'internal_error' } }); }); return; }
+    if (request.method === "POST" && url.pathname === "/api/v1/admin/vehicles") { handleVehicleCreate(request, response, client).catch((error) => { if (!response.headersSent && error.code === 'validation_error') sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: 'internal_error' } }); }); return; }
+    const teamUnavailabilityMatch = url.pathname.match(/^\/api\/v1\/admin\/teams\/(\d+)\/unavailability$/);
+    if (request.method === "POST" && teamUnavailabilityMatch) { handleTeamUnavailability(request, response, client, Number(teamUnavailabilityMatch[1])).catch((error) => { if (!response.headersSent && error.code === 'not_found') sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent && error.code === 'validation_error') sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: 'internal_error' } }); }); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/admin/intakes") {
       handleAdminIntakeList(request, response, client, url).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
