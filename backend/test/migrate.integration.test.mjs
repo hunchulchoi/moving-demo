@@ -52,5 +52,6 @@ integration("applies the foundation migration once inside an isolated schema", a
     { filename: "010_review_tokens.sql" },
     { filename: "011_review_token_attachments.sql" },
     { filename: "012_review_admin_replies.sql" },
+    { filename: "013_featured_review_order.sql" },
   ]);
 });

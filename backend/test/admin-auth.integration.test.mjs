@@ -273,6 +273,11 @@ integration("lists pending reviews for an authenticated administrator", async (t
   const response=await fetch(`${base}/api/v1/admin/reviews?status=pending`,{headers:{cookie:`session=${await createSession(client,admin.id)}`}}); const body=await response.json(); assert.equal(response.status,200); assert.deepEqual(body,[{id:review.id,rating:4,body:'검수할 후기',status:'pending',consentedForPublication:true}]);
 });
 
+integration("saves a versioned featured review list for public display", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[admin]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('featured-http-admin@test','hash','admin') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('추천공개','01011112222') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo,move_type,origin_summary) VALUES ($1,'completed','INT-FEATURED-HTTP',false,'household','서울 종로구') RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]); const {rows:[review]}=await client.query("INSERT INTO review (booking_id,rating,body,consented_for_publication,status) VALUES ($1,5,'추천 공개',true,'published') RETURNING id",[booking.id]); const cookie=`session=${await createSession(client,admin.id)}`;
+  const save=await fetch(`${base}/api/v1/admin/reviews/featured`,{method:'PUT',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({reviewIds:[review.id],version:0})}); const saved=await save.json(); const publicResponse=await fetch(`${base}/api/v1/public/reviews/featured`); const featured=await publicResponse.json(); assert.deepEqual(saved,{version:1}); assert.equal(publicResponse.status,200); assert.equal(featured[0].body,'추천 공개');
+});
+
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
   const { base, client } = await withServer(t);
   const passwordHash = await hashPassword("correct horse battery staple");

@@ -52,6 +52,36 @@ export async function listPublicReviews(client) {
   );
   return reviews.rows.map((review) => ({ rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }));
 }
+function toPublicReview(review) { return { rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }; }
+export async function getFeaturedReviews(client) {
+  const reviews = await client.query(
+    `SELECT r.rating, r.body, c.full_name, i.move_type, i.origin_summary
+       FROM featured_review f JOIN review r ON r.id = f.review_id
+       JOIN booking b ON b.id = r.booking_id JOIN estimate e ON e.id = b.estimate_id
+       JOIN intake i ON i.id = e.intake_id JOIN customer c ON c.id = i.customer_id
+      WHERE r.status = 'published' AND r.consented_for_publication = true
+      ORDER BY f.position`,
+  );
+  return reviews.rows.map(toPublicReview);
+}
+export async function replaceFeaturedReviews(client, input, { actorStaffAccountId }) {
+  const reviewIds = input?.reviewIds;
+  const normalizedIds = Array.isArray(reviewIds) ? reviewIds.map(String) : [];
+  if (!Array.isArray(reviewIds) || normalizedIds.some((id) => !/^[1-9]\d*$/.test(id)) || new Set(normalizedIds).size !== normalizedIds.length || !Number.isInteger(input?.version) || input.version < 0) { const error = new Error('invalid featured reviews'); error.code = 'validation_error'; throw error; }
+  await client.query('BEGIN');
+  try {
+    const actor = await client.query("SELECT id FROM staff_account WHERE id=$1 AND role='admin' AND is_active=true", [actorStaffAccountId]); if (!actor.rowCount) { const error = new Error('forbidden'); error.code = 'forbidden'; throw error; }
+    const { rows: [state] } = await client.query('SELECT version FROM featured_review_state WHERE id=true FOR UPDATE');
+    if (Number(state.version) !== input.version) { const error = new Error('version conflict'); error.code = 'version_conflict'; throw error; }
+    if (normalizedIds.length) { const eligible = await client.query("SELECT id FROM review WHERE id = ANY($1::bigint[]) AND status='published' AND consented_for_publication=true", [normalizedIds]); if (eligible.rowCount !== normalizedIds.length) { const error = new Error('not eligible'); error.code = 'not_eligible'; throw error; } }
+    const before = await client.query('SELECT review_id FROM featured_review ORDER BY position');
+    await client.query('DELETE FROM featured_review');
+    for (const [position, reviewId] of normalizedIds.entries()) await client.query('INSERT INTO featured_review (review_id, position) VALUES ($1,$2)', [reviewId, position]);
+    const { rows: [updated] } = await client.query('UPDATE featured_review_state SET version=version+1 WHERE id=true RETURNING version');
+    await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id,before_data,after_data) VALUES ($1,'review.featured_reordered','review_feature',1,$2,$3)", [actorStaffAccountId, JSON.stringify(before.rows.map((row) => row.review_id)), JSON.stringify(normalizedIds)]);
+    await client.query('COMMIT'); return { version: Number(updated.version) };
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+}
 export async function getPublicReviewAttachment(client, reviewId, attachmentId) {
   const result = await client.query(
     `SELECT a.bucket, a.object_key, a.content_type
@@ -96,6 +126,6 @@ export async function updateReviewStatus(client, reviewId, input, { actorStaffAc
     const actor=await client.query("SELECT id FROM staff_account WHERE id=$1 AND role='admin' AND is_active=true",[actorStaffAccountId]); if(!actor.rowCount){const error=new Error('forbidden');error.code='forbidden';throw error;}
     const review=await client.query("SELECT status, consented_for_publication FROM review WHERE id=$1 FOR UPDATE",[reviewId]); if(!review.rowCount){const error=new Error('not found');error.code='not_found';throw error;}
     if(input.status==='published'&&!review.rows[0].consented_for_publication){const error=new Error('consent required');error.code='consent_required';throw error;}
-    await client.query("UPDATE review SET status=$2, updated_at=now() WHERE id=$1",[reviewId,input.status]); await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id,reason,before_data,after_data) VALUES ($1,'review.status_changed','review',$2,$3,$4,$5)",[actorStaffAccountId,reviewId,input.reason.trim(),{status:review.rows[0].status},{status:input.status}]); await client.query("COMMIT");
+    await client.query("UPDATE review SET status=$2, updated_at=now() WHERE id=$1",[reviewId,input.status]); if (input.status === 'blinded') await client.query('DELETE FROM featured_review WHERE review_id=$1',[reviewId]); await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id,reason,before_data,after_data) VALUES ($1,'review.status_changed','review',$2,$3,$4,$5)",[actorStaffAccountId,reviewId,input.reason.trim(),{status:review.rows[0].status},{status:input.status}]); await client.query("COMMIT");
   } catch(error){await client.query("ROLLBACK");throw error;}
 }

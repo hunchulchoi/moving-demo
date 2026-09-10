@@ -4,7 +4,7 @@ import { changeStaffRole, createSession, disableStaffAccount, findActiveSession,
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
 import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs";
-import { createReviewAttachmentUpload, getPublicReviewAttachment, issueReviewToken, listAdminReviews, listPublicReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply } from "./reviews.mjs";
+import { createReviewAttachmentUpload, getFeaturedReviews, getPublicReviewAttachment, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -262,6 +262,11 @@ async function handleAdminReviewReply(request, response, client, reviewId) {
   response.writeHead(204); response.end();
 }
 
+async function handleFeaturedReviewsSave(request, response, client) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  sendJson(response, 200, await replaceFeaturedReviews(client, await readJson(request), { actorStaffAccountId: session.staffAccountId }));
+}
+
 async function handleReviewTokenIssue(request, response, client, bookingId) {
   const session = await requireStaff(request, response, client); if (!session) return;
   const token = await issueReviewToken(client, bookingId, { actorStaffAccountId: session.staffAccountId });
@@ -378,6 +383,7 @@ export function createServer({ client, attachmentStorage }) {
     const attachmentMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)\/attachments$/);
     if (request.method === "POST" && attachmentMatch) { handleIntakeAttachment(request, response, client, Number(attachmentMatch[1]), attachmentStorage).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code, fields: error.fields } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/admin/reviews") { handleAdminReviewList(request, response, client, url).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "PUT" && url.pathname === "/api/v1/admin/reviews/featured") { handleFeaturedReviewsSave(request, response, client).catch((error) => { if (!response.headersSent && error.code === "forbidden") sendJson(response, 403, { error: { code: error.code } }); else if (!response.headersSent && error.code === "version_conflict") sendJson(response, 409, { error: { code: error.code } }); else if (!response.headersSent && ["validation_error", "not_eligible"].includes(error.code)) sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const adminReviewMatch = url.pathname.match(/^\/api\/v1\/admin\/reviews\/(\d+)\/status$/);
     if (request.method === "PATCH" && adminReviewMatch) { handleAdminReviewStatus(request, response, client, Number(adminReviewMatch[1])).catch((error) => { if (!response.headersSent && error.code === "forbidden") sendJson(response, 403, { error: { code: error.code } }); else if (!response.headersSent && error.code === "not_found") sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent && ["validation_error", "consent_required"].includes(error.code)) sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const adminReviewReplyMatch = url.pathname.match(/^\/api\/v1\/admin\/reviews\/(\d+)\/reply$/);
@@ -392,6 +398,7 @@ export function createServer({ client, attachmentStorage }) {
     if (request.method === "POST" && reviewMatch) { handlePublicReview(request, response, client, reviewMatch[1]).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent && ["invalid_token", "review_exists"].includes(error.code)) sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const publicReviewAttachmentMatch = url.pathname.match(/^\/api\/v1\/public\/reviews\/(\d+)\/attachments\/(\d+)$/);
     if (request.method === "GET" && publicReviewAttachmentMatch) { handlePublicReviewAttachmentDownload(response, client, Number(publicReviewAttachmentMatch[1]), Number(publicReviewAttachmentMatch[2]), attachmentStorage).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "GET" && url.pathname === "/api/v1/public/reviews/featured") { getFeaturedReviews(client).then((reviews) => sendJson(response, 200, reviews)).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/public/reviews") { listPublicReviews(client).then((reviews) => sendJson(response, 200, reviews)).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     sendJson(response, 404, { error: { code: "not_found" } });
   });
