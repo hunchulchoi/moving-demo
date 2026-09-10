@@ -153,8 +153,16 @@ export async function getAdminIntake(client, intakeId, { includeFullContact = fa
     "SELECT id, purpose, content_type, byte_size, created_at FROM attachment WHERE entity_type = 'intake' AND entity_id = $1 AND deleted_at IS NULL ORDER BY created_at, id",
     [intakeId],
   );
+  const fieldRecords = await client.query(
+    `SELECT fr.id, fr.status, fr.version, fr.updated_at
+       FROM field_record fr
+      WHERE fr.intake_id=$1
+         OR fr.booking_id IN (SELECT b.id FROM booking b JOIN estimate e ON e.id=b.estimate_id WHERE e.intake_id=$1)
+      ORDER BY fr.updated_at DESC, fr.id DESC`,
+    [intakeId],
+  );
   const row = intake.rows[0];
-  return { customer: { name: row.full_name, phone: includeFullContact ? row.phone : maskPhone(row.phone) }, assignee: row.assignee_id ? { id: row.assignee_id, email: row.assignee_email } : null, nextContactAt: row.next_contact_at?.toISOString(), notes: notes.rows.map((note) => ({ body: note.body, author: { id: note.author_id, email: note.author_email } })), history: history.rows.map((event) => ({ action: event.action, reason: event.reason, before: event.before_data, after: event.after_data, createdAt: event.created_at.toISOString(), actor: event.actor_id ? { id: event.actor_id, email: event.actor_email } : null })), attachments: attachments.rows.map((attachment) => ({ id: attachment.id, purpose: attachment.purpose, contentType: attachment.content_type, byteSize: attachment.byte_size, createdAt: attachment.created_at.toISOString() })) };
+  return { customer: { name: row.full_name, phone: includeFullContact ? row.phone : maskPhone(row.phone) }, assignee: row.assignee_id ? { id: row.assignee_id, email: row.assignee_email } : null, nextContactAt: row.next_contact_at?.toISOString(), notes: notes.rows.map((note) => ({ body: note.body, author: { id: note.author_id, email: note.author_email } })), history: history.rows.map((event) => ({ action: event.action, reason: event.reason, before: event.before_data, after: event.after_data, createdAt: event.created_at.toISOString(), actor: event.actor_id ? { id: event.actor_id, email: event.actor_email } : null })), attachments: attachments.rows.map((attachment) => ({ id: attachment.id, purpose: attachment.purpose, contentType: attachment.content_type, byteSize: attachment.byte_size, createdAt: attachment.created_at.toISOString() })), fieldRecords: fieldRecords.rows.map((record) => ({ id: record.id, status: record.status, version: record.version, updatedAt: record.updated_at.toISOString() })) };
 }
 
 export async function listAdminIntakes(client, input = {}) {

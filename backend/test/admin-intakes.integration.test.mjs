@@ -167,6 +167,7 @@ integration("assigns staff and returns consultation notes with history", async (
   await assignIntake(client, intake.id, { assigneeId: Number(staff[1].id), nextContactAt: "2026-10-01T09:00:00+09:00", version: 0 }, { actorStaffAccountId: staff[0].id });
   await addConsultationNote(client, intake.id, { body: "오전 통화 후 견적 범위 안내" }, { actorStaffAccountId: staff[0].id });
   await createAttachment(client, { entityType: "intake", entityId: intake.id, purpose: "field_report", contentType: "image/jpeg", byteSize: 100, checksumSha256: "c".repeat(64) }, { bucket: "moving-private" });
+  const { rows: [fieldRecord] } = await client.query("INSERT INTO field_record (intake_id,note,author_staff_account_id) VALUES ($1,'현장 메모',$2) RETURNING id,status,version,updated_at", [intake.id, staff[0].id]);
   const detail = await getAdminIntake(client, intake.id);
   assert.equal(detail.assignee.email, "assignee@example.test");
   assert.deepEqual(detail.notes, [{ body: "오전 통화 후 견적 범위 안내", author: { id: staff[0].id, email: "actor@example.test" } }]);
@@ -175,4 +176,5 @@ integration("assigns staff and returns consultation notes with history", async (
   assert.equal(typeof detail.history[0].createdAt, "string");
   assert.deepEqual(detail.attachments.map((attachment) => ({ purpose: attachment.purpose, contentType: attachment.contentType })), [{ purpose: "field_report", contentType: "image/jpeg" }]);
   assert.equal(JSON.stringify(detail.attachments).includes("object_key"), false);
+  assert.deepEqual(detail.fieldRecords, [{ id: fieldRecord.id, status: "draft", version: 0, updatedAt: fieldRecord.updated_at.toISOString() }]);
 });
