@@ -20,3 +20,8 @@ export async function addTeamUnavailability(client, teamId, input) {
   const { rows: [period] } = await client.query('INSERT INTO team_unavailability (team_id,starts_at,ends_at,reason) VALUES ($1,$2,$3,$4) RETURNING id', [teamId, startsAt, endsAt, input.reason.trim()]);
   return { id: period.id };
 }
+
+export async function setTeamAvailability(client, teamId, input, { actorStaffAccountId }) {
+  if (!validId(teamId) || typeof input?.isActive !== 'boolean' || typeof input?.reason !== 'string' || !input.reason.trim()) throw invalid();
+  await client.query('BEGIN');try{const team=await client.query('SELECT is_active FROM team WHERE id=$1 FOR UPDATE',[teamId]);if(!team.rowCount){const error=new Error('not found');error.code='not_found';throw error;}const affected=await client.query("SELECT count(*)::int AS count FROM booking_assignment ba JOIN booking b ON b.id=ba.booking_id WHERE ba.team_id=$1 AND b.status IN ('scheduled','assigned','in_progress')",[teamId]);await client.query('UPDATE team SET is_active=$2 WHERE id=$1',[teamId,input.isActive]);await client.query("INSERT INTO audit_event (actor_staff_account_id,action,entity_type,entity_id,reason,before_data,after_data) VALUES ($1,'team.availability_changed','team',$2,$3,$4,$5)",[actorStaffAccountId,teamId,input.reason.trim(),{isActive:team.rows[0].is_active},{isActive:input.isActive}]);await client.query('COMMIT');return{affectedBookingCount:affected.rows[0].count};}catch(error){await client.query('ROLLBACK');throw error;}
+}
