@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+import { runMigrations } from "../src/migrate.mjs";
+import { createServer } from "../src/server.mjs";
+
+const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
+const databaseUrl = readDatabaseUrl();
+
+function readDatabaseUrl() {
+  if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
+  const envPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env");
+  const line = readFileSync(envPath, "utf8").split(/\r?\n/)
+    .find((value) => value.startsWith("DATABASE_URL="));
+  return line?.slice("DATABASE_URL=".length).replace(/^"|"$/g, "") ?? "";
+}
+
+async function withServer(t) {
+  assert.ok(databaseUrl, "DATABASE_URL or TEST_DATABASE_URL is required");
+  const schema = `backend_test_${randomUUID().replaceAll("-", "")}`;
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  await client.query(`CREATE SCHEMA "${schema}"`);
+  await client.query(`SET search_path TO "${schema}"`);
+  await runMigrations(client);
+  const server = createServer({ client });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    server.close();
+    await once(server, "close");
+    await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await client.end();
+  });
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+integration("creates a public intake through the HTTP API without returning contact data", async (t) => {
+  const base = await withServer(t);
+  const response = await fetch(`${base}/api/v1/public/intakes`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": "public-intake-1" },
+    body: JSON.stringify({
+      name: "홍길동",
+      phone: "01012345678",
+      originSummary: "서울 강남구",
+      destinationSummary: "서울 마포구",
+      requestedDate: "2026-10-01",
+    }),
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 201);
+  assert.equal(body.status, "received");
+  assert.equal(JSON.stringify(body).includes("01012345678"), false);
+});

@@ -1,5 +1,6 @@
 import http from "node:http";
 import { findActiveSession } from "./auth/sessions.mjs";
+import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body) {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -10,6 +11,23 @@ function sessionToken(cookieHeader) {
   if (!cookieHeader) return null;
   const cookie = cookieHeader.split(";").find((part) => part.trim().startsWith("session="));
   return cookie ? decodeURIComponent(cookie.trim().slice("session=".length)) : null;
+}
+
+async function readJson(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  if (chunks.length === 0) return {};
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+async function handlePublicIntake(request, response, client) {
+  const idempotencyKey = request.headers["idempotency-key"];
+  if (typeof idempotencyKey !== "string" || !idempotencyKey) {
+    sendJson(response, 422, { error: { code: "validation_error", fields: { idempotencyKey: "required" } } });
+    return;
+  }
+  const intake = await createPublicIntake(client, await readJson(request), { idempotencyKey });
+  sendJson(response, 201, intake);
 }
 
 async function handleStaffList(request, response, client) {
@@ -39,6 +57,12 @@ async function handleStaffList(request, response, client) {
 export function createServer({ client }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    if (request.method === "POST" && url.pathname === "/api/v1/public/intakes") {
+      handlePublicIntake(request, response, client).catch(() => {
+        if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
+      });
+      return;
+    }
     if (request.method === "GET" && url.pathname === "/api/v1/admin/staff") {
       handleStaffList(request, response, client).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
