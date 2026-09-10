@@ -411,7 +411,7 @@ export function createServer({ client, attachmentStorage, logger } = {}) {
       return;
     }
     if (request.method === "GET" && url.pathname === "/ready") {
-      Promise.resolve(client.query('SELECT 1')).then(() => sendJson(response, 200, { status: 'ready' })).catch(() => sendJson(response, 503, { status: 'unavailable' }));
+      Promise.all([client.query('SELECT 1'), attachmentStorage?.checkReady?.()]).then(() => sendJson(response, 200, { status: 'ready' })).catch(() => sendJson(response, 503, { status: 'unavailable' }));
       return;
     }
     if (request.method === "POST" && url.pathname === "/api/v1/admin/sessions") {
