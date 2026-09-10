@@ -18,9 +18,10 @@ export async function createBookingFromEstimate(client, estimateId, input, { act
   if (!input?.startsAt || !input?.endsAt) { const error = new Error("booking times required"); error.code = "validation_error"; throw error; }
   await client.query("BEGIN");
   try {
-    const estimate = await client.query("SELECT id, status, is_mock FROM estimate WHERE id = $1 FOR UPDATE", [estimateId]);
+    const estimate = await client.query("SELECT id, intake_id, status, is_mock FROM estimate WHERE id = $1 FOR UPDATE", [estimateId]);
     if (estimate.rowCount === 0 || estimate.rows[0].status !== "accepted" || estimate.rows[0].is_mock) { const error = new Error("estimate not bookable"); error.code = "not_bookable"; throw error; }
     const result = await client.query("INSERT INTO booking (estimate_id, status, starts_at, ends_at) VALUES ($1, 'scheduled', $2, $3) RETURNING id, status", [estimateId, input.startsAt, input.endsAt]);
+    await client.query("UPDATE intake SET status = 'booking_pending', updated_at = now() WHERE id = $1", [estimate.rows[0].intake_id]);
     await client.query("INSERT INTO audit_event (actor_staff_account_id, action, entity_type, entity_id) VALUES ($1, 'booking.created', 'booking', $2)", [actorStaffAccountId, result.rows[0].id]);
     await client.query("COMMIT"); return { id: result.rows[0].id, status: result.rows[0].status };
   } catch (error) { await client.query("ROLLBACK"); if (error.code === "23505") error.code = "booking_exists"; throw error; }

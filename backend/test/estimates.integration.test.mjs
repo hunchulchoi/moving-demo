@@ -26,6 +26,8 @@ integration("preserves estimate versions and prevents duplicate bookings", async
   const booking = await createBookingFromEstimate(client, confirmed.id, { startsAt: "2026-10-01T09:00:00+09:00", endsAt: "2026-10-01T12:00:00+09:00" }, { actorStaffAccountId: staff.id });
   await assert.rejects(createBookingFromEstimate(client, confirmed.id, { startsAt: "2026-10-01T09:00:00+09:00", endsAt: "2026-10-01T12:00:00+09:00" }, { actorStaffAccountId: staff.id }), (error) => error.code === "booking_exists");
   const versions = await listEstimateVersions(client, intake.id);
+  const intakeStatus = await client.query("SELECT status FROM intake WHERE id = $1", [intake.id]);
   assert.deepEqual([first.version, confirmed.version, booking.status], [1, 2, "scheduled"]);
   assert.deepEqual(versions.map((estimate) => estimate.version), [2, 1]);
+  assert.equal(intakeStatus.rows[0].status, "booking_pending");
 });
