@@ -78,3 +78,9 @@ integration("rejects an oversized customer review photo before issuing an upload
   const client = await withDatabase(t);
   await assert.rejects(createAttachment(client, { entityType: 'review', entityId: 1, purpose: 'customer_review', contentType: 'image/jpeg', byteSize: 10 * 1024 * 1024 + 1, checksumSha256: 'e'.repeat(64) }, { bucket: 'moving-private' }), (error) => error.code === 'validation_error' && error.fields.byteSize === 'too_large');
 });
+
+integration("stores a constrained operational category with a field photo", async (t) => {
+  const client = await withDatabase(t);
+  const attachment = await createAttachment(client, { entityType: 'field_record', entityId: 1, purpose: 'field_report', contentType: 'image/jpeg', byteSize: 1, checksumSha256: 'f'.repeat(64), category: 'passage' }, { bucket: 'moving-private' });
+  assert.equal(attachment.category, 'passage');
+});

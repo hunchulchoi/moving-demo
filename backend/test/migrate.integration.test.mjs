@@ -64,5 +64,6 @@ integration("applies the foundation migration once inside an isolated schema", a
     { filename: "022_attachment_upload_completion.sql" },
     { filename: "023_attachment_processed_images.sql" },
     { filename: "024_estimate_access_tokens.sql" },
+    { filename: "025_attachment_categories.sql" },
   ]);
 });

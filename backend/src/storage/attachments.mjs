@@ -9,15 +9,16 @@ export async function createAttachment(client, input, { bucket }) {
   if (!Number.isInteger(input?.byteSize) || input.byteSize <= 0) fields.byteSize = 'invalid';
   if (['customer_review', 'field_report'].includes(input?.purpose) && input?.byteSize > 10 * 1024 * 1024) fields.byteSize = 'too_large';
   if (input?.description !== undefined && (typeof input.description !== 'string' || input.description.length > 1000)) fields.description = 'invalid';
+  if (input?.category !== undefined && !['origin','destination','room','item','passage','before','after','damage'].includes(input.category)) fields.category = 'invalid';
   if (typeof input?.checksumSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(input.checksumSha256)) fields.checksumSha256 = 'invalid';
   if (Object.keys(fields).length) { const error = new Error('invalid attachment input'); error.code = 'validation_error'; error.fields = fields; throw error; }
   const objectKey = `attachments/${randomBytes(24).toString("base64url")}`;
   const { rows: [attachment] } = await client.query(
     `INSERT INTO attachment (
-       entity_type, entity_id, purpose, bucket, object_key, content_type, byte_size, checksum_sha256, description
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       entity_type, entity_id, purpose, bucket, object_key, content_type, byte_size, checksum_sha256, description, category
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT DO NOTHING
-     RETURNING id, purpose, bucket, object_key, content_type, byte_size, description, created_at`,
+     RETURNING id, purpose, bucket, object_key, content_type, byte_size, description, category, created_at`,
     [
       input.entityType,
       input.entityId,
@@ -28,10 +29,11 @@ export async function createAttachment(client, input, { bucket }) {
       input.byteSize,
       input.checksumSha256,
       input.description?.trim() || null,
+      input.category ?? null,
     ],
   );
   const stored = attachment ?? (await client.query(
-    `SELECT id, purpose, bucket, object_key, content_type, byte_size, description, created_at
+    `SELECT id, purpose, bucket, object_key, content_type, byte_size, description, category, created_at
        FROM attachment WHERE entity_type=$1 AND entity_id=$2 AND checksum_sha256=$3 AND deleted_at IS NULL`,
     [input.entityType, input.entityId, input.checksumSha256],
   )).rows[0];
@@ -44,6 +46,7 @@ export async function createAttachment(client, input, { bucket }) {
     contentType: stored.content_type,
     byteSize: stored.byte_size,
     description: stored.description,
+    category: stored.category,
     createdAt: stored.created_at,
   };
 }
@@ -110,5 +113,6 @@ export function toPublicAttachment(attachment) {
     createdAt: attachment.created_at,
   };
   if (attachment.description !== null && attachment.description !== undefined) value.description = attachment.description;
+  if (attachment.category !== null && attachment.category !== undefined) value.category = attachment.category;
   return value;
 }
