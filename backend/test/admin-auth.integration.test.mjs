@@ -237,6 +237,12 @@ integration("lists scheduled field work with team and field-record status", asyn
   const response=await fetch(`${base}/api/v1/admin/field-work?date=2026-10-20&teamId=${team.id}`,{headers:{cookie:`session=${await createSession(client,operator.id)}`}}); const body=await response.json(); assert.equal(response.status,200); assert.deepEqual(body,[{bookingId:booking.id,intakeNumber:'INT-FIELD-LIST',originSummary:'서울 성동구',teamName:'현장 목록 팀',status:'assigned',fieldRecordStatus:'draft'}]);
 });
 
+integration("lists assigned visit-estimate intakes as field work without a booking", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('field-visit-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('방문견적','01092922222') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo,origin_summary,requested_date,assigned_staff_account_id) VALUES ($1,'consulting','INT-FIELD-VISIT',false,'서울 용산구','2026-10-21',$2) RETURNING id",[customer.id,operator.id]);
+  const response=await fetch(`${base}/api/v1/admin/field-work?date=2026-10-21&assigneeId=${operator.id}`,{headers:{cookie:`session=${await createSession(client,operator.id)}`}}); const body=await response.json();
+  assert.equal(response.status,200); assert.deepEqual(body,[{bookingId:null,intakeId:intake.id,intakeNumber:'INT-FIELD-VISIT',originSummary:'서울 용산구',teamName:null,status:'consulting',fieldRecordStatus:null,visitDate:'2026-10-21',assigneeId:operator.id}]);
+});
+
 integration("returns 409 for a stale intake status update", async (t) => {
   const { base, client } = await withServer(t);
   const { rows: [operator] } = await client.query(
