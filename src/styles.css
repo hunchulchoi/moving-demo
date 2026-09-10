@@ -322,6 +322,10 @@ body.modal-open {
   overscroll-behavior: none !important;
 }
 
+#postcode-dialog:not([open]) {
+  display: none !important;
+}
+
 #postcode-dialog {
   display: flex;
   flex-direction: column;
