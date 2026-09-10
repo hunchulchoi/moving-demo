@@ -135,6 +135,10 @@ async function handleStaffList(request, response, client) {
 export function createServer({ client }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    if (request.method === "GET" && url.pathname === "/health") {
+      sendJson(response, 200, { status: "ok" });
+      return;
+    }
     if (request.method === "POST" && url.pathname === "/api/v1/admin/sessions") {
       handleLogin(request, response, client).catch(() => {
         if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } });
