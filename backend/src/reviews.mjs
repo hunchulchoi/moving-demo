@@ -103,6 +103,11 @@ export async function getFeaturedReviews(client) {
   );
   return reviews.rows.map(toPublicReview);
 }
+export async function getFeaturedReviewConfiguration(client) {
+  const { rows: [state] } = await client.query('SELECT version FROM featured_review_state WHERE id=true');
+  const reviews = await client.query('SELECT review_id FROM featured_review ORDER BY position');
+  return { version: Number(state.version), reviewIds: reviews.rows.map((review) => review.review_id) };
+}
 export async function replaceFeaturedReviews(client, input, { actorStaffAccountId }) {
   const reviewIds = input?.reviewIds;
   const normalizedIds = Array.isArray(reviewIds) ? reviewIds.map(String) : [];
