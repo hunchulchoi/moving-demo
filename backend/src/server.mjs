@@ -293,7 +293,8 @@ async function handleReviewTokenRevoke(request, response, client, token) {
 
 async function handleAdminReviewList(request, response, client, url) {
   const session = await requireStaff(request, response, client); if (!session) return;
-  sendJson(response, 200, await listAdminReviews(client, { status: url.searchParams.get("status") ?? undefined }));
+  const numberParam = (name) => url.searchParams.has(name) ? Number(url.searchParams.get(name)) : undefined;
+  sendJson(response, 200, await listAdminReviews(client, { status: url.searchParams.get("status") ?? undefined, query: url.searchParams.get("query") ?? undefined, minRating: numberParam("minRating"), maxRating: numberParam("maxRating"), from: url.searchParams.get("from") ?? undefined, to: url.searchParams.get("to") ?? undefined }));
 }
 
 export function createServer({ client, attachmentStorage }) {

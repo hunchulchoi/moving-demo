@@ -127,14 +127,19 @@ export async function upsertAdminReviewReply(client, reviewId, input, { actorSta
     await client.query("COMMIT");
   } catch (error) { await client.query("ROLLBACK"); throw error; }
 }
-export async function listAdminReviews(client, { status } = {}) {
+export async function listAdminReviews(client, { status, query, minRating, maxRating, from, to } = {}) {
   if (status !== undefined && !['pending', 'published', 'blinded'].includes(status)) { const error = new Error('invalid review status'); error.code = 'validation_error'; throw error; }
+  if ((minRating !== undefined && (!Number.isInteger(minRating) || minRating < 1 || minRating > 5)) || (maxRating !== undefined && (!Number.isInteger(maxRating) || maxRating < 1 || maxRating > 5)) || (minRating !== undefined && maxRating !== undefined && minRating > maxRating) || (from !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || (to !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(to))) { const error = new Error('invalid review filters'); error.code = 'validation_error'; throw error; }
   const result = await client.query(
-    `SELECT id, rating, body, status, consented_for_publication
-       FROM review
-      WHERE ($1::text IS NULL OR status = $1)
-      ORDER BY created_at DESC, id DESC`,
-    [status ?? null],
+    `SELECT r.id, r.rating, r.body, r.status, r.consented_for_publication
+       FROM review r JOIN booking b ON b.id=r.booking_id JOIN estimate e ON e.id=b.estimate_id
+       JOIN intake i ON i.id=e.intake_id JOIN customer c ON c.id=i.customer_id
+      WHERE ($1::text IS NULL OR r.status = $1)
+        AND ($2::text IS NULL OR c.full_name ILIKE '%' || $2 || '%' OR c.phone ILIKE '%' || $2 || '%' OR b.id::text = $2)
+        AND ($3::smallint IS NULL OR r.rating >= $3) AND ($4::smallint IS NULL OR r.rating <= $4)
+        AND ($5::date IS NULL OR r.created_at >= $5::date) AND ($6::date IS NULL OR r.created_at < ($6::date + interval '1 day'))
+      ORDER BY r.created_at DESC, r.id DESC`,
+    [status ?? null, query?.trim() || null, minRating ?? null, maxRating ?? null, from ?? null, to ?? null],
   );
   return result.rows.map((review) => ({ id: review.id, rating: review.rating, body: review.body, status: review.status, consentedForPublication: review.consented_for_publication }));
 }
