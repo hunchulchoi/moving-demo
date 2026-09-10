@@ -61,5 +61,6 @@ integration("applies the foundation migration once inside an isolated schema", a
     { filename: "019_attachment_descriptions.sql" },
     { filename: "020_attachment_retry_idempotency.sql" },
     { filename: "021_completion_report_resolved_follow_up.sql" },
+    { filename: "022_attachment_upload_completion.sql" },
   ]);
 });

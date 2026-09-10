@@ -3,7 +3,7 @@ import pg from "pg";
 import { loadConfig } from "./config.mjs";
 import { runMigrations as defaultRunMigrations } from "./migrate.mjs";
 import { createServer } from "./server.mjs";
-import { createDownloadUrl, createS3Client, createUploadUrl } from "./storage/s3-client.mjs";
+import { createDownloadUrl, createS3Client, createUploadUrl, headPrivateObject } from "./storage/s3-client.mjs";
 
 export async function startApplication({ env = process.env, PoolClass = pg.Pool, runMigrations = defaultRunMigrations, port = Number(env.PORT || 3000) } = {}) {
   const config = loadConfig(env);
@@ -11,7 +11,7 @@ export async function startApplication({ env = process.env, PoolClass = pg.Pool,
   const client = await pool.connect();
   try { await runMigrations(client); } finally { client.release(); }
   const s3Client = createS3Client({ endpoint: config.s3Endpoint, region: config.s3Region, forcePathStyle: config.s3ForcePathStyle, accessKeyId: config.s3AccessKeyId, secretAccessKey: config.s3SecretAccessKey });
-  const server = createServer({ client: pool, attachmentStorage: { bucket: config.s3Bucket, createUploadUrl: ({ objectKey, contentType }) => createUploadUrl(s3Client, { bucket: config.s3Bucket, objectKey, contentType, expiresIn: 300 }), createDownloadUrl: ({ objectKey }) => createDownloadUrl(s3Client, { bucket: config.s3Bucket, objectKey, expiresIn: 300 }) } });
+  const server = createServer({ client: pool, attachmentStorage: { bucket: config.s3Bucket, createUploadUrl: ({ objectKey, contentType }) => createUploadUrl(s3Client, { bucket: config.s3Bucket, objectKey, contentType, expiresIn: 300 }), createDownloadUrl: ({ objectKey }) => createDownloadUrl(s3Client, { bucket: config.s3Bucket, objectKey, expiresIn: 300 }), verifyUpload: ({ objectKey }) => headPrivateObject(s3Client, { bucket: config.s3Bucket, objectKey }) } });
   server.listen(port, "0.0.0.0");
   await once(server, "listening");
   return {

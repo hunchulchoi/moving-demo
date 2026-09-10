@@ -48,6 +48,24 @@ export async function createAttachment(client, input, { bucket }) {
   };
 }
 
+export async function confirmAttachmentUpload(client, attachmentId, { verifyUpload }) {
+  const { rows: [attachment] } = await client.query(
+    `SELECT id, object_key, byte_size, uploaded_at
+       FROM attachment
+      WHERE id=$1 AND deleted_at IS NULL`,
+    [attachmentId],
+  );
+  if (!attachment) { const error = new Error('attachment not found'); error.code = 'not_found'; throw error; }
+  if (attachment.uploaded_at) return;
+  let object;
+  try { object = await verifyUpload({ objectKey: attachment.object_key }); }
+  catch { const error = new Error('upload incomplete'); error.code = 'upload_incomplete'; throw error; }
+  if (Number(object?.ContentLength) !== Number(attachment.byte_size)) {
+    const error = new Error('upload incomplete'); error.code = 'upload_incomplete'; throw error;
+  }
+  await client.query('UPDATE attachment SET uploaded_at=now() WHERE id=$1 AND uploaded_at IS NULL', [attachment.id]);
+}
+
 export function toPublicAttachment(attachment) {
   const value = {
     id: attachment.id,
