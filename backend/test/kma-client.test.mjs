@@ -18,3 +18,8 @@ test("rejects invalid grid input and upstream API errors", async () => {
   await assert.rejects(kma.getConditions({ nx: 0, ny: 127, baseDate: "20260910", baseTime: "0500", warningRegion: "11B00000" }), (error) => error.code === "weather_validation_error");
   await assert.rejects(kma.getConditions({ nx: 60, ny: 127, baseDate: "20260910", baseTime: "0500", warningRegion: "11B00000" }), (error) => error.code === "weather_upstream_error");
 });
+
+test("returns short-term forecasts when no separate warning service is configured", async () => {
+  const kma = createKmaClient({ serviceKey: "service-key", forecastUrl: "https://weather.example/forecast", fetch: async () => new Response(JSON.stringify({ response: { body: { items: { item: [] } } } }), { status: 200 }) });
+  assert.deepEqual(await kma.getConditions({ nx: 60, ny: 127, baseDate: "20260910", baseTime: "0500" }), { forecast: [], warnings: [] });
+});

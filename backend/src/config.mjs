@@ -18,10 +18,7 @@ export function loadConfig(env) {
   if (kakaoValues.some(Boolean) && kakaoValues.some((value) => !value)) {
     throw new Error("Kakao OAuth configuration is incomplete");
   }
-  const kmaValues = [env.KMA_SERVICE_KEY, env.KMA_FORECAST_URL, env.KMA_WARNING_URL];
-  if (kmaValues.some(Boolean) && kmaValues.some((value) => !value)) {
-    throw new Error("KMA API configuration is incomplete");
-  }
+  if (env.KMA_FORECAST_URL && !env.KMA_SERVICE_KEY) throw new Error("KMA service key is required");
 
   return {
     databaseUrl,
@@ -37,6 +34,6 @@ export function loadConfig(env) {
       redirectUri: env.KAKAO_REDIRECT_URI,
       successRedirectUrl: env.KAKAO_SUCCESS_REDIRECT_URL ?? "/",
     } : null,
-    kma: kmaValues.every(Boolean) ? { serviceKey: env.KMA_SERVICE_KEY, forecastUrl: env.KMA_FORECAST_URL, warningUrl: env.KMA_WARNING_URL } : null,
+    kma: env.KMA_SERVICE_KEY ? { serviceKey: env.KMA_SERVICE_KEY, forecastUrl: env.KMA_FORECAST_URL ?? "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst", warningUrl: env.KMA_WARNING_URL ?? null } : null,
   };
 }
