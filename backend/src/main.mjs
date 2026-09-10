@@ -3,13 +3,15 @@ import pg from "pg";
 import { loadConfig } from "./config.mjs";
 import { runMigrations as defaultRunMigrations } from "./migrate.mjs";
 import { createServer } from "./server.mjs";
+import { createS3Client, createUploadUrl } from "./storage/s3-client.mjs";
 
 export async function startApplication({ env = process.env, PoolClass = pg.Pool, runMigrations = defaultRunMigrations, port = Number(env.PORT || 3000) } = {}) {
   const config = loadConfig(env);
   const pool = new PoolClass({ connectionString: config.databaseUrl });
   const client = await pool.connect();
   try { await runMigrations(client); } finally { client.release(); }
-  const server = createServer({ client: pool });
+  const s3Client = createS3Client({ endpoint: config.s3Endpoint, region: config.s3Region, forcePathStyle: config.s3ForcePathStyle, accessKeyId: config.s3AccessKeyId, secretAccessKey: config.s3SecretAccessKey });
+  const server = createServer({ client: pool, attachmentStorage: { bucket: config.s3Bucket, createUploadUrl: ({ objectKey, contentType }) => createUploadUrl(s3Client, { bucket: config.s3Bucket, objectKey, contentType, expiresIn: 300 }) } });
   server.listen(port, "0.0.0.0");
   await once(server, "listening");
   return {

@@ -3,6 +3,7 @@ import { verifyPassword } from "./auth/passwords.mjs";
 import { changeStaffRole, createSession, disableStaffAccount, findActiveSession, invalidateSession } from "./auth/sessions.mjs";
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
+import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -218,7 +219,18 @@ async function handleEstimateHistory(request, response, client, intakeId) {
   sendJson(response, 200, await listEstimateVersions(client, intakeId));
 }
 
-export function createServer({ client }) {
+async function handleIntakeAttachment(request, response, client, intakeId, attachmentStorage) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  if (!attachmentStorage) { sendJson(response, 503, { error: { code: "storage_unavailable" } }); return; }
+  const exists = await client.query("SELECT id FROM intake WHERE id = $1 AND is_demo = false", [intakeId]);
+  if (exists.rowCount === 0) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
+  const body = await readJson(request);
+  const attachment = await createAttachment(client, { ...body, entityType: "intake", entityId: intakeId }, { bucket: attachmentStorage.bucket });
+  const uploadUrl = await attachmentStorage.createUploadUrl({ objectKey: attachment.objectKey, contentType: attachment.contentType });
+  sendJson(response, 201, { attachment: toPublicAttachment(attachment), uploadUrl });
+}
+
+export function createServer({ client, attachmentStorage }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     if (request.method === "GET" && url.pathname === "/health") {
@@ -314,6 +326,8 @@ export function createServer({ client }) {
     if (request.method === "POST" && estimateMatch) { handleEstimateCreate(request, response, client, Number(estimateMatch[1])).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const bookingMatch = url.pathname.match(/^\/api\/v1\/admin\/estimates\/(\d+)\/booking$/);
     if (request.method === "POST" && bookingMatch) { handleBookingCreate(request, response, client, Number(bookingMatch[1])).catch((error) => { if (!response.headersSent && ["validation_error", "not_bookable"].includes(error.code)) sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent && error.code === "booking_exists") sendJson(response, 409, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const attachmentMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)\/attachments$/);
+    if (request.method === "POST" && attachmentMatch) { handleIntakeAttachment(request, response, client, Number(attachmentMatch[1]), attachmentStorage).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     sendJson(response, 404, { error: { code: "not_found" } });
   });
 }

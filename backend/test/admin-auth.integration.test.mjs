@@ -30,7 +30,7 @@ async function withServer(t) {
   await client.query(`CREATE SCHEMA "${schema}"`);
   await client.query(`SET search_path TO "${schema}"`);
   await runMigrations(client);
-  const server = createServer({ client });
+  const server = createServer({ client, attachmentStorage: { bucket: "moving-private", createUploadUrl: async () => "https://minio.test/upload" } });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -198,6 +198,18 @@ integration("lets an operator read estimate version history", async (t) => {
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.deepEqual(body.map((estimate) => estimate.version), [1]);
+});
+
+integration("issues a private upload URL for an intake field attachment", async (t) => {
+  const { base, client } = await withServer(t);
+  const { rows: [operator] } = await client.query("INSERT INTO staff_account (email, password_hash, role) VALUES ('field-upload@example.test', 'hash', 'operator') RETURNING id");
+  const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('현장 업로드', '01034343434') RETURNING id");
+  const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id, status, intake_number, is_demo) VALUES ($1, 'consulting', 'INT-UPLOAD-1', false) RETURNING id", [customer.id]);
+  const response = await fetch(`${base}/api/v1/admin/intakes/${intake.id}/attachments`, { method: "POST", headers: { cookie: `session=${await createSession(client, operator.id)}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "field_report", contentType: "image/jpeg", byteSize: 100, checksumSha256: "d".repeat(64) }) });
+  const body = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(body.uploadUrl, "https://minio.test/upload");
+  assert.equal(JSON.stringify(body).includes("objectKey"), false);
 });
 
 integration("creates an HttpOnly session only for valid staff credentials", async (t) => {
