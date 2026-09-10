@@ -1,0 +1,220 @@
+<h1>10. Mock 견적 API 스펙</h1>
+<p>작성일: 2026-09-10 · 관련 이슈: MOVEUX-18 · 선행 문서: <strong>09. 견적 API 연동 핸드오프</strong></p>
+<p>현재 공개 랜딩은 정적 데모다. 이 문서는 <strong>데모용 mock 서버</strong> 계약이다. 실제 가격·지역·보장·연락 시점은 단정하지 않는다. 모든 금액 응답은 <code>isMock: true</code>와 disclaimer를 포함한다.</p>
+
+<h2>1. 범위</h2>
+<p>옵션 <strong>B</strong> 확정.</p>
+<ul>
+<li><code>GET /api/addresses</code> — 주소 검색·서비스 가능 여부 mock</li>
+<li><code>POST /api/estimates/preview</code> — 연락처 없이 모의 가격 범위</li>
+<li><code>POST /api/estimates</code> — 견적 접수 + 동일 모의 가격</li>
+</ul>
+<p>구현 방식: <code>mock-api/</code> Node 내장 <code>http</code> + JSON fixture (외부 의존성 없음). 기본 포트 <code>8787</code>, localhost CORS 허용.</p>
+
+<h2>2. 레퍼런스 조사 요약</h2>
+<table>
+<thead><tr><th>레퍼런스</th><th>견적 관련 원칙</th><th>Mock API 반영</th></tr></thead>
+<tbody>
+<tr>
+<td>이사대학</td>
+<td>평수·유형·지역·날짜를 먼저 묻고 연락처는 마지막. 선택에 반응하는 예상가격 계산기.</td>
+<td>조건 우선 필드 + <code>/preview</code> 모의 가격. 연락처는 접수에만.</td>
+</tr>
+<tr>
+<td>아정당이사</td>
+<td>연락처 선입력, 보장·비교 카드로 불안 해소.</td>
+<td>가격 API 밖. UI/정책 문서는 page 09·모바일 UX 방향 참고.</td>
+</tr>
+<tr>
+<td>영구이사</td>
+<td>서비스 분기, 비교견적 가능 조건 사전 고지, 운영 증빙.</td>
+<td><code>moveType</code> 분기, <code>factors</code>·<code>nextSteps</code>로 상담 이후 절차 안내.</td>
+</tr>
+</tbody>
+</table>
+<p>우리 IA 기본 순서: 이사 유형·규모 → 지역·일정 → 조건 확인(모의 가격) → 연락처·동의 → 접수 완료.</p>
+
+<h2>3. 아키텍처</h2>
+<pre><code>클라이언트(견적 위저드)
+  → GET  /api/addresses?query=
+  → POST /api/estimates/preview   (연락처 없이 모의 가격)
+  → POST /api/estimates           (접수 + 동일 mock 가격)
+mock-api (Node http, 메모리/fixture)
+  → 수도권 주소 샘플, 규칙 기반 가격, idempotency 키
+</code></pre>
+<ul>
+<li>연락처·동의값은 서버 메모리 Map만 사용. 디스크·로그에 원문 저장하지 않음.</li>
+<li>성공 접수 응답에 <code>phone</code>을 포함하지 않음.</li>
+<li>프로덕션 연동 시 이 mock을 실제 백엔드로 교체. URL·스키마는 page 09와 호환 유지.</li>
+</ul>
+
+<h2>4. 공통 규칙</h2>
+<ul>
+<li>JSON, <code>Content-Type: application/json</code></li>
+<li>에러 형식: <code>{ "error": { "code": string, "message": string, "fields?": { [field]: string } } }</code></li>
+<li>모의 가격 블록(공통):</li>
+</ul>
+<pre><code>{
+  "isMock": true,
+  "currency": "KRW",
+  "min": 180000,
+  "max": 320000,
+  "disclaimer": "데모용 모의 금액. 실제 견적 아님."
+}
+</code></pre>
+
+<h2>5. 엔드포인트</h2>
+
+<h3>5.1 GET /api/addresses?query={검색어}</h3>
+<p>주소 표시명·행정구역 코드·서비스 가능 여부를 반환한다. 클라이언트는 임의 지역 목록으로 가능 여부를 판단하지 않는다.</p>
+<pre><code>{
+  "results": [
+    {
+      "id": "addr_seoul_gangnam_1",
+      "label": "서울 강남구 테헤란로 123",
+      "regionCode": "11680",
+      "serviceable": true
+    }
+  ]
+}
+</code></pre>
+<table>
+<thead><tr><th>상태</th><th>API</th><th>화면 다음 행동</th></tr></thead>
+<tbody>
+<tr><td>결과 있음</td><td>200 + 목록</td><td>주소 선택 후 다음</td></tr>
+<tr><td>결과 없음</td><td>200 + 빈 목록</td><td>검색어 수정 또는 상담 안내</td></tr>
+<tr><td>서비스 불가 주소</td><td>항목에 <code>serviceable: false</code></td><td>선택 시 불가 안내</td></tr>
+<tr><td>조회 실패</td><td>5xx</td><td>입력 유지, 재시도</td></tr>
+</tbody>
+</table>
+
+<h3>5.2 POST /api/estimates/preview</h3>
+<p>연락처 없이 조건만으로 모의 가격 범위를 반환한다. 이사대학식 “선택 반응 계산기”에 대응.</p>
+<p><strong>요청</strong></p>
+<pre><code>{
+  "moveType": "studio | household | storage | office",
+  "moveSize": "xs | s | m | l",
+  "originId": "addr_...",
+  "destinationId": "addr_...",
+  "moveDate": "YYYY-MM-DD | null"
+}
+</code></pre>
+<p><strong>응답 200</strong></p>
+<pre><code>{
+  "price": {
+    "isMock": true,
+    "currency": "KRW",
+    "min": 180000,
+    "max": 320000,
+    "disclaimer": "데모용 모의 금액. 실제 견적 아님."
+  },
+  "factors": ["규모", "거리", "주말할증"]
+}
+</code></pre>
+
+<h3>5.3 POST /api/estimates</h3>
+<p>견적 접수. preview 필드 + 연락처·동의·idempotency.</p>
+<p><strong>요청</strong></p>
+<pre><code>{
+  "moveType": "studio",
+  "moveSize": "s",
+  "originId": "addr_seoul_gangnam_1",
+  "destinationId": "addr_seoul_mapo_1",
+  "moveDate": "2026-10-01",
+  "name": "홍길동",
+  "phone": "01012345678",
+  "consentVersion": "2026-09-08",
+  "idempotencyKey": "uuid"
+}
+</code></pre>
+<p><strong>응답 201</strong></p>
+<pre><code>{
+  "estimateId": "est_...",
+  "status": "received",
+  "price": {
+    "isMock": true,
+    "currency": "KRW",
+    "min": 180000,
+    "max": 320000,
+    "disclaimer": "데모용 모의 금액. 실제 견적 아님."
+  },
+  "nextSteps": [
+    "상담 연락은 데모 안내입니다",
+    "조건 수정은 새 접수로 진행합니다"
+  ],
+  "summary": {
+    "moveType": "studio",
+    "moveSize": "s",
+    "originLabel": "서울 강남구 테헤란로 123",
+    "destinationLabel": "서울 마포구 월드컵북로 1",
+    "moveDate": "2026-10-01"
+  }
+}
+</code></pre>
+<table>
+<thead><tr><th>상태</th><th>HTTP</th><th>화면 처리</th></tr></thead>
+<tbody>
+<tr><td>접수 성공</td><td>201</td><td>접수 식별자·nextSteps·모의 가격 표시</td></tr>
+<tr><td>같은 idempotencyKey</td><td>201 (기존 결과)</td><td>기존 접수 재표시</td></tr>
+<tr><td>입력 오류</td><td>400·422</td><td>필드별 오류·수정 안내</td></tr>
+<tr><td>서비스 불가 지역</td><td>422</td><td>조건 유지, 상담·대체 행동</td></tr>
+<tr><td>일시 실패</td><td>429·5xx</td><td>조건 보존, 자동 재전송 금지</td></tr>
+</tbody>
+</table>
+
+<h2>6. 모의 가격 규칙 (데모 전용)</h2>
+<p>확정 운영 단가가 아니다. UI·플로우 검증용 규칙이다.</p>
+<ol>
+<li><strong>base</strong>: <code>moveType × moveSize</code> 표 (예: studio/xs 150000~, household/l 450000~)</li>
+<li><strong>거리 가산</strong>: origin·destination <code>regionCode</code> 다르면 +15%, 같으면 +0~5%</li>
+<li><strong>일정 가산</strong>: 금·토·일 또는 <code>moveDate: null</code>(미정)이면 상한(max)에 +10%</li>
+<li>결과는 <code>min = round(base)</code>, <code>max = round(base × 1.4 + 할증)</code> 형태로 범위 제공</li>
+<li>응답 항상 <code>isMock: true</code> + disclaimer</li>
+</ol>
+<p>실제 서비스에서는 이 규칙 전체를 제거하고 운영 견적 엔진으로 교체한다.</p>
+
+<h2>7. 필드 enum</h2>
+<table>
+<thead><tr><th>필드</th><th>값</th><th>의미</th></tr></thead>
+<tbody>
+<tr><td>moveType</td><td>studio</td><td>원룸·소형</td></tr>
+<tr><td></td><td>household</td><td>가정</td></tr>
+<tr><td></td><td>storage</td><td>보관</td></tr>
+<tr><td></td><td>office</td><td>소형 사무실</td></tr>
+<tr><td>moveSize</td><td>xs | s | m | l</td><td>짐량·평수 체감 규모</td></tr>
+<tr><td>moveDate</td><td>ISO date | null</td><td>null = 날짜 미정</td></tr>
+<tr><td>consentVersion</td><td>문자열</td><td>동의 문구 버전 (예: 2026-09-08)</td></tr>
+</tbody>
+</table>
+
+<h2>8. 제안 파일 구조</h2>
+<pre><code>mock-api/
+  package.json          # scripts: start, test
+  server.mjs            # http 라우터
+  data/addresses.json   # 수도권 샘플 주소
+  lib/price.mjs         # 모의 가격 규칙
+  lib/store.mjs         # 메모리 접수·idempotency
+  tests/api.test.mjs    # node:test
+</code></pre>
+
+<h2>9. 테스트 완료 기준</h2>
+<ul>
+<li>주소 검색: 매칭·빈 목록·serviceable false</li>
+<li>preview: 유효 조건 → 200 + isMock 가격; 잘못된 enum → 422</li>
+<li>estimates: 201 + estimateId; 동일 idempotencyKey 재요청 시 동일 본문</li>
+<li>불가 지역 origin/destination → 422</li>
+<li>응답 JSON에 요청 phone 미포함</li>
+</ul>
+
+<h2>10. page 09와의 관계</h2>
+<ul>
+<li>page 09 = 실제 연동 전 합의용 핸드오프</li>
+<li>이 문서(page 10) = mock 구현 스펙 (B: preview 가격 추가)</li>
+<li>운영 정보(실지역·동의 문구·상담 시간·실가격) 확정 전까지 화면·구조화 데이터에 확정 문구를 쓰지 않는다</li>
+</ul>
+
+<h2>11. 작업 상태</h2>
+<ul>
+<li>범위 B, 아키텍처(Node http mock), 스키마: 문서화 완료</li>
+<li>코드 구현: MOVEUX-18에서 진행 (설계 승인 후)</li>
+</ul>

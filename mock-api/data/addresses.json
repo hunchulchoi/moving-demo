@@ -1,0 +1,44 @@
+[
+  {
+    "id": "addr_seoul_gangnam_1",
+    "label": "서울 강남구 테헤란로 123",
+    "regionCode": "11680",
+    "serviceable": true
+  },
+  {
+    "id": "addr_seoul_gangnam_2",
+    "label": "서울 강남구 역삼동 456",
+    "regionCode": "11680",
+    "serviceable": true
+  },
+  {
+    "id": "addr_seoul_mapo_1",
+    "label": "서울 마포구 월드컵북로 1",
+    "regionCode": "11440",
+    "serviceable": true
+  },
+  {
+    "id": "addr_seoul_jongno_1",
+    "label": "서울 종로구 세종대로 1",
+    "regionCode": "11110",
+    "serviceable": true
+  },
+  {
+    "id": "addr_gyeonggi_bundang_1",
+    "label": "경기 성남시 분당구 판교역로 235",
+    "regionCode": "41135",
+    "serviceable": true
+  },
+  {
+    "id": "addr_incheon_yeonsu_1",
+    "label": "인천 연수구 컨벤시아대로 69",
+    "regionCode": "28185",
+    "serviceable": true
+  },
+  {
+    "id": "addr_busan_haeundae_1",
+    "label": "부산 해운대구 해운대해변로 264",
+    "regionCode": "26350",
+    "serviceable": false
+  }
+]
