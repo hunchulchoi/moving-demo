@@ -6,6 +6,56 @@ function pagination(input) {
   return { page, pageSize };
 }
 
+function validateManualInput(input) {
+  const fields = {};
+  if (typeof input?.name !== "string" || !input.name.trim()) fields.name = "required";
+  if (typeof input?.phone !== "string" || !/^\d{9,15}$/.test(input.phone)) fields.phone = "invalid";
+  if (typeof input?.originSummary !== "string" || !input.originSummary.trim()) fields.originSummary = "required";
+  if (typeof input?.destinationSummary !== "string" || !input.destinationSummary.trim()) fields.destinationSummary = "required";
+  if (!["studio", "household", "storage", "office"].includes(input?.moveType)) fields.moveType = "invalid";
+  if (!["xs", "s", "m", "l"].includes(input?.moveSize)) fields.moveSize = "invalid";
+  if (input?.requestedDate !== null && (typeof input?.requestedDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.requestedDate))) fields.requestedDate = "invalid";
+  if (!["phone", "walk_in"].includes(input?.channel)) fields.channel = "invalid";
+  if (typeof input?.consentBasis !== "string" || !input.consentBasis.trim()) fields.consentBasis = "required";
+  if (Object.keys(fields).length) {
+    const error = new Error("invalid manual intake input");
+    error.code = "validation_error";
+    error.fields = fields;
+    throw error;
+  }
+}
+
+export async function createManualIntake(client, input, { actorStaffAccountId }) {
+  validateManualInput(input);
+  await client.query("BEGIN");
+  try {
+    const { rows: [customer] } = await client.query(
+      "INSERT INTO customer (full_name, phone) VALUES ($1, $2) RETURNING id",
+      [input.name.trim(), input.phone],
+    );
+    const { rows: [intake] } = await client.query(
+      `INSERT INTO intake (
+        customer_id, status, origin_summary, destination_summary, move_type, move_size, requested_date,
+        channel, registered_by_staff_account_id, consent_basis, consent_version, consented_at
+      ) VALUES ($1, 'new', $2, $3, $4, $5, $6, $7, $8, $9, 'manual', now()) RETURNING id`,
+      [customer.id, input.originSummary, input.destinationSummary, input.moveType, input.moveSize,
+        input.requestedDate, input.channel, actorStaffAccountId, input.consentBasis.trim()],
+    );
+    const intakeNumber = `INT-${intake.id}`;
+    await client.query("UPDATE intake SET intake_number = $2 WHERE id = $1", [intake.id, intakeNumber]);
+    await client.query(
+      `INSERT INTO audit_event (actor_staff_account_id, action, entity_type, entity_id, after_data)
+       VALUES ($1, 'intake.manually_created', 'intake', $2, $3)`,
+      [actorStaffAccountId, intake.id, { channel: input.channel, consentBasis: input.consentBasis.trim() }],
+    );
+    await client.query("COMMIT");
+    return { intakeId: `intake_${intake.id}`, intakeNumber, status: "new" };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
 export async function listAdminIntakes(client, input = {}) {
   const { page, pageSize } = pagination(input);
   const query = typeof input.query === "string" && input.query.trim() ? `%${input.query.trim()}%` : null;

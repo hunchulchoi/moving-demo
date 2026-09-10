@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { listAdminIntakes } from "../src/admin-intakes.mjs";
+import { createManualIntake, listAdminIntakes } from "../src/admin-intakes.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
@@ -84,4 +84,42 @@ integration("lists non-demo intakes with matching search and workflow filters", 
       channel: "phone",
     }],
   });
+});
+
+integration("records the channel, staff member, consent basis, and audit event for a manual intake", async (t) => {
+  const client = await withDatabase(t);
+  const { rows: [operator] } = await client.query(
+    "INSERT INTO staff_account (email, password_hash, role) VALUES ($1, $2, 'operator') RETURNING id",
+    ["manual-operator@example.test", "hash"],
+  );
+
+  const result = await createManualIntake(client, {
+    name: "김고객",
+    phone: "01087654321",
+    originSummary: "서울 송파구",
+    destinationSummary: "서울 성동구",
+    moveType: "studio",
+    moveSize: "s",
+    requestedDate: null,
+    channel: "phone",
+    consentBasis: "2026-09-10 recorded call",
+  }, { actorStaffAccountId: operator.id });
+  const stored = await client.query(
+    "SELECT intake_number, channel, registered_by_staff_account_id, consent_basis FROM intake",
+  );
+  const audit = await client.query("SELECT actor_staff_account_id, action, entity_type, entity_id FROM audit_event");
+
+  assert.match(result.intakeNumber, /^INT-\d+$/);
+  assert.deepEqual(stored.rows[0], {
+    intake_number: result.intakeNumber,
+    channel: "phone",
+    registered_by_staff_account_id: operator.id,
+    consent_basis: "2026-09-10 recorded call",
+  });
+  assert.deepEqual(audit.rows, [{
+    actor_staff_account_id: operator.id,
+    action: "intake.manually_created",
+    entity_type: "intake",
+    entity_id: result.intakeId.slice("intake_".length),
+  }]);
 });
