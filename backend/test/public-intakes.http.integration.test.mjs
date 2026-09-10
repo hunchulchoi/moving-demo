@@ -80,3 +80,37 @@ integration("returns a field-level 422 response when consent is missing", async 
   assert.equal(body.error.code, "validation_error");
   assert.equal(body.error.fields.consentVersion, "required");
 });
+
+integration("returns 409 when an idempotency key is reused for different intake input", async (t) => {
+  const base = await withServer(t);
+  const headers = { "content-type": "application/json", "idempotency-key": "public-intake-conflict" };
+  const first = await fetch(`${base}/api/v1/public/intakes`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      name: "홍길동",
+      phone: "01012345678",
+      originSummary: "서울 강남구",
+      destinationSummary: "서울 마포구",
+      requestedDate: "2026-10-01",
+      consentVersion: "2026-09-10",
+    }),
+  });
+  const second = await fetch(`${base}/api/v1/public/intakes`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      name: "홍길동",
+      phone: "01012345678",
+      originSummary: "서울 강남구",
+      destinationSummary: "서울 서초구",
+      requestedDate: "2026-10-01",
+      consentVersion: "2026-09-10",
+    }),
+  });
+  const body = await second.json();
+
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 409);
+  assert.equal(body.error.code, "idempotency_conflict");
+});
