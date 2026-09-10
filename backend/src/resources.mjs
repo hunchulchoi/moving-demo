@@ -7,6 +7,25 @@ export async function createTeam(client, input) {
   return { id: team.id, name: team.name, isActive: team.is_active };
 }
 
+export async function getTeam(client, teamId) {
+  if (!validId(teamId)) throw invalid();
+  const { rows: [team] } = await client.query('SELECT id,name,is_active,created_at FROM team WHERE id=$1', [teamId]);
+  if (!team) return null;
+  const { rows: members } = await client.query('SELECT s.id,s.email,s.role,s.is_active,tm.joined_at FROM team_member tm JOIN staff_account s ON s.id=tm.staff_account_id WHERE tm.team_id=$1 ORDER BY tm.joined_at,s.id', [teamId]);
+  return { id: team.id, name: team.name, isActive: team.is_active, createdAt: team.created_at, members: members.map((member) => ({ id: member.id, email: member.email, role: member.role, isActive: member.is_active, joinedAt: member.joined_at })) };
+}
+
+export async function addTeamMember(client, teamId, input) {
+  if (!validId(teamId) || !validId(input?.staffAccountId)) throw invalid();
+  await client.query('BEGIN'); try { const team=await client.query('SELECT id FROM team WHERE id=$1 FOR UPDATE',[teamId]); if(!team.rowCount){const error=new Error('not found');error.code='not_found';throw error;} const staff=await client.query('SELECT id FROM staff_account WHERE id=$1 AND is_active=true',[input.staffAccountId]); if(!staff.rowCount){const error=new Error('staff not found');error.code='staff_not_found';throw error;} const { rows: [member] }=await client.query('INSERT INTO team_member (team_id,staff_account_id) VALUES ($1,$2) ON CONFLICT (team_id,staff_account_id) DO NOTHING RETURNING staff_account_id,joined_at',[teamId,input.staffAccountId]); await client.query('COMMIT'); return { staffAccountId: Number(input.staffAccountId), added: Boolean(member), joinedAt: member?.joined_at ?? null }; } catch(error) { await client.query('ROLLBACK'); throw error; }
+}
+
+export async function removeTeamMember(client, teamId, staffAccountId) {
+  if (!validId(teamId) || !validId(staffAccountId)) throw invalid();
+  const result=await client.query('DELETE FROM team_member WHERE team_id=$1 AND staff_account_id=$2',[teamId,staffAccountId]);
+  if (!result.rowCount) { const error=new Error('not found'); error.code='not_found'; throw error; }
+}
+
 export async function createVehicle(client, input) {
   if (typeof input?.name !== 'string' || !input.name.trim() || typeof input?.plateNumber !== 'string' || !input.plateNumber.trim() || (input.teamId !== undefined && !validId(input.teamId))) throw invalid();
   const { rows: [vehicle] } = await client.query('INSERT INTO vehicle (team_id,name,plate_number) VALUES ($1,$2,$3) RETURNING id,team_id,name,plate_number,is_active', [input.teamId ?? null, input.name.trim(), input.plateNumber.trim()]);
