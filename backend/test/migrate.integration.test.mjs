@@ -55,5 +55,6 @@ integration("applies the foundation migration once inside an isolated schema", a
     { filename: "013_featured_review_order.sql" },
     { filename: "014_resource_unavailability.sql" },
     { filename: "015_field_records.sql" },
+    { filename: "016_completion_reports.sql" },
   ]);
 });

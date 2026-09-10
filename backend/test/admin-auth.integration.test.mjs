@@ -94,6 +94,11 @@ integration("records booking lifecycle transitions and releases resources on can
   assert.equal(started.status,200); assert.equal(completed.status,200); assert.equal(invalid.status,422); assert.equal(cancelled.status,200); assert.deepEqual(assignments,[]);
 });
 
+integration("saves a completion report draft and completes a booking only on report submission", async (t) => {
+  const { base, client } = await withServer(t); const {rows:[operator]}=await client.query("INSERT INTO staff_account (email,password_hash,role) VALUES ('report-operator@test','hash','operator') RETURNING id"); const {rows:[customer]}=await client.query("INSERT INTO customer (full_name,phone) VALUES ('완료보고','01076761111') RETURNING id"); const {rows:[intake]}=await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'booking_pending','INT-REPORT',false) RETURNING id",[customer.id]); const {rows:[estimate]}=await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const {rows:[booking]}=await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'in_progress') RETURNING id",[estimate.id]); const cookie=`session=${await createSession(client,operator.id)}`;
+  const draft=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report`,{method:'PUT',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({actualEndedAt:'2026-10-15T12:00:00+09:00',exceptionPresent:false,followUpRequired:false})}); const draftBody=await draft.json(); const submitted=await fetch(`${base}/api/v1/admin/bookings/${booking.id}/completion-report/submit`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({expectedVersion:draftBody.version})}); const submittedBody=await submitted.json(); const {rows:[storedBooking]}=await client.query('SELECT status FROM booking WHERE id=$1',[booking.id]); assert.equal(draft.status,201); assert.equal(submitted.status,200); assert.equal(submittedBody.bookingStatus,'completed'); assert.equal(storedBooking.status,'completed');
+});
+
 integration("lets an authenticated operator filter the intake list", async (t) => {
   const { base, client } = await withServer(t);
   const { rows: [operator] } = await client.query(

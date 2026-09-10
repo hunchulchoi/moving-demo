@@ -1,0 +1,22 @@
+CREATE TABLE completion_report (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  booking_id bigint NOT NULL UNIQUE REFERENCES booking(id),
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'submitted')),
+  actual_ended_at timestamptz,
+  exception_present boolean NOT NULL DEFAULT false,
+  exception_category text CHECK (exception_category IN ('damage', 'loss', 'delay', 'access_constraint', 'other')),
+  exception_note text,
+  no_photo_reason text,
+  additional_work_note text,
+  customer_request_note text,
+  follow_up_required boolean NOT NULL DEFAULT false,
+  follow_up_note text,
+  follow_up_assignee_staff_account_id bigint REFERENCES staff_account(id),
+  follow_up_status text NOT NULL DEFAULT 'not_required' CHECK (follow_up_status IN ('not_required', 'open', 'resolved')),
+  version integer NOT NULL DEFAULT 0,
+  author_staff_account_id bigint NOT NULL REFERENCES staff_account(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((exception_present AND exception_note IS NOT NULL AND length(trim(exception_note)) > 0) OR NOT exception_present),
+  CHECK ((follow_up_required AND follow_up_note IS NOT NULL AND length(trim(follow_up_note)) > 0 AND follow_up_status = 'open') OR (NOT follow_up_required AND follow_up_status = 'not_required'))
+);
