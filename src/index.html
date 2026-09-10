@@ -25,6 +25,7 @@
     </script>
     <link rel="icon" type="image/png" href="favicon-ongim.png">
     <link rel="stylesheet" href="styles.css?v=__ASSET_VERSION__">
+    <script src="vendor/sweetalert2.all.min.js"></script>
     <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
     <script type="module" src="app.js?v=__APP_VERSION__"></script>
   </head>
@@ -133,30 +134,119 @@
       </section>
       <section id="estimate-flow" class="estimate-shell reveal" aria-labelledby="estimate-title">
         <h2 id="estimate-title">이사 조건 확인</h2>
-        <p id="estimate-progress" aria-live="polite">1/5 · 이사 조건을 알려주세요.</p>
-        <p>입력한 이사 조건은 현재 브라우저 탭에서만 잠시 유지됩니다. 이름·전화번호·동의 내용은 저장하지 않습니다.</p>
+        <p class="estimate-note">입력한 이사 조건은 현재 브라우저 탭에서만 잠시 유지됩니다. 이름·전화번호·동의 내용은 저장하지 않습니다.</p>
         <form id="estimate-form" novalidate>
-          <fieldset data-step="1"><legend>어떤 이사를 준비하시나요?</legend><label>이사 유형<select name="moveType" required><option value="">선택하세요</option><option>원룸·소형 이사</option><option>가정 이사</option><option>보관 이사</option><option>소형 사무실 이사</option></select></label><label>짐 규모<select name="moveSize" required><option value="">선택하세요</option><option>잘 모르겠어요</option><option>소형</option><option>중간</option><option>많음</option></select></label></fieldset>
-          <fieldset data-step="2" hidden><legend>출발지와 도착지를 알려주세요.</legend><p class="address-guidance">주소를 검색해 기본 주소를 선택한 뒤, 동·호수 등 상세주소를 입력하세요.</p><div class="address-group"><label for="origin">출발지 주소</label><div class="address-input-row"><input id="origin" name="origin" required autocomplete="street-address"><button type="button" data-address-target="origin">주소 검색</button></div><label for="origin-detail">출발지 상세주소 <span>(선택)</span></label><input id="origin-detail" name="originDetail" autocomplete="address-line2" placeholder="동·호수, 건물명 등"></div><div class="address-group"><label for="destination">도착지 주소</label><div class="address-input-row"><input id="destination" name="destination" required autocomplete="street-address"><button type="button" data-address-target="destination">주소 검색</button></div><label for="destination-detail">도착지 상세주소 <span>(선택)</span></label><input id="destination-detail" name="destinationDetail" autocomplete="address-line2" placeholder="동·호수, 건물명 등"></div></fieldset>
+          <div class="estimate-toolbar">
+            <ol class="estimate-stepper" aria-label="견적 단계">
+              <li data-step-index="0"><span>1</span>조건</li>
+              <li data-step-index="1"><span>2</span>주소</li>
+              <li data-step-index="2"><span>3</span>일정</li>
+              <li data-step-index="3"><span>4</span>연락</li>
+              <li data-step-index="4"><span>5</span>확인</li>
+            </ol>
+            <button type="button" data-action="reset" hidden>처음부터</button>
+          </div>
+          <p id="estimate-progress" aria-live="polite">1/5 · 이사 조건을 알려주세요.</p>
+          <fieldset data-step="1">
+            <legend>어떤 이사를 준비하시나요?</legend>
+            <div class="chat-layout">
+              <img class="chat-mascot" src="mascot-ongim.png" alt="">
+              <div class="chat-body">
+                <p class="bot-bubble">어떤 이사를 준비하세요?</p>
+                <div class="choice-row" role="group" aria-label="이사 유형">
+                  <button type="button" data-choice="moveType" data-value="원룸·소형 이사">원룸·소형 이사</button>
+                  <button type="button" data-choice="moveType" data-value="가정 이사">가정 이사</button>
+                  <button type="button" data-choice="moveType" data-value="보관 이사">보관 이사</button>
+                  <button type="button" data-choice="moveType" data-value="소형 사무실 이사">소형 사무실 이사</button>
+                </div>
+                <div class="chat-follow" data-follow="moveSize" hidden>
+                  <p class="bot-bubble">짐은 어느 정도예요?</p>
+                  <div class="choice-row" role="group" aria-label="짐 규모">
+                    <button type="button" data-choice="moveSize" data-value="잘 모르겠어요">잘 모르겠어요</button>
+                    <button type="button" data-choice="moveSize" data-value="소형">소형</button>
+                    <button type="button" data-choice="moveSize" data-value="중간">중간</button>
+                    <button type="button" data-choice="moveSize" data-value="많음">많음</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <label class="choice-source">이사 유형<select name="moveType" required tabindex="-1"><option value="">선택하세요</option><option>원룸·소형 이사</option><option>가정 이사</option><option>보관 이사</option><option>소형 사무실 이사</option></select></label>
+            <label class="choice-source">짐 규모<select name="moveSize" required tabindex="-1"><option value="">선택하세요</option><option>잘 모르겠어요</option><option>소형</option><option>중간</option><option>많음</option></select></label>
+          </fieldset>
+          <fieldset data-step="2" hidden>
+            <legend>출발지와 도착지를 알려주세요.</legend>
+            <div class="chat-layout">
+              <img class="chat-mascot" src="mascot-ongim.png" alt="">
+              <div class="chat-body">
+                <p class="bot-bubble">출발지와 도착지를 알려주세요. 주소 검색으로 고르면 됩니다.</p>
+                <p class="address-guidance">기본 주소를 선택한 뒤, 동·호수 등 상세주소를 입력하세요.</p>
+                <div class="address-group"><label for="origin">출발지 주소</label><div class="address-input-row"><input id="origin" name="origin" required autocomplete="street-address"><button type="button" data-address-target="origin">주소 검색</button></div><label for="origin-detail">출발지 상세주소 <span>(선택)</span></label><input id="origin-detail" name="originDetail" autocomplete="address-line2" placeholder="동·호수, 건물명 등"></div>
+                <div class="address-group"><label for="destination">도착지 주소</label><div class="address-input-row"><input id="destination" name="destination" required autocomplete="street-address"><button type="button" data-address-target="destination">주소 검색</button></div><label for="destination-detail">도착지 상세주소 <span>(선택)</span></label><input id="destination-detail" name="destinationDetail" autocomplete="address-line2" placeholder="동·호수, 건물명 등"></div>
+              </div>
+            </div>
+          </fieldset>
           <fieldset data-step="3" hidden>
             <legend>희망 일정을 알려주세요.</legend>
-            <div class="date-input-wrap">
-              <label for="move-date-display">이사 예정일</label>
-              <div class="date-picker-box" id="date-picker-box">
-                <input type="text" id="move-date-display" class="date-display-input" placeholder="연도-월-일(요일) 선택 (예: 2026-09-10)" readonly required>
-                <button type="button" class="date-picker-btn" id="date-picker-btn" aria-label="달력에서 날짜 선택" tabindex="-1">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                </button>
-                <input id="move-date-input" name="moveDate" type="date" required class="native-date-hidden" tabindex="-1" aria-hidden="true">
+            <div class="chat-layout">
+              <img class="chat-mascot" src="mascot-ongim.png" alt="">
+              <div class="chat-body">
+                <p class="bot-bubble">이사는 언제로 보고 계세요?</p>
+                <div class="choice-row" role="group" aria-label="일정 선택">
+                  <button type="button" data-choice="dateMode" data-value="known">날짜를 정했어요</button>
+                  <button type="button" data-choice="dateMode" data-value="unknown">아직 미정이에요</button>
+                </div>
+                <div class="date-input-wrap" data-follow="moveDate" hidden>
+                  <label for="move-date-display">이사 예정일</label>
+                  <div class="date-picker-box" id="date-picker-box">
+                    <input type="text" id="move-date-display" class="date-display-input" placeholder="연도-월-일(요일) 선택 (예: 2026-09-10)" readonly required>
+                    <button type="button" class="date-picker-btn" id="date-picker-btn" aria-label="달력에서 날짜 선택" tabindex="-1">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    </button>
+                    <input id="move-date-input" name="moveDate" type="date" required class="native-date-hidden" tabindex="-1" aria-hidden="true">
+                  </div>
+                  <span class="date-badge" id="date-badge" aria-live="polite" hidden></span>
+                </div>
+                <label class="choice-source"><input name="dateUnknown" type="checkbox"> 날짜는 아직 정해지지 않았어요.</label>
+                <p>정확한 상담 절차는 입력 조건을 확인한 뒤 안내합니다.</p>
               </div>
-              <span class="date-badge" id="date-badge" aria-live="polite" hidden></span>
             </div>
-            <label class="check"><input name="dateUnknown" type="checkbox"> 날짜는 아직 정해지지 않았어요.</label>
-            <p>정확한 상담 절차는 입력 조건을 확인한 뒤 안내합니다.</p>
           </fieldset>
-          <fieldset data-step="4" hidden><legend>상담을 위한 연락처를 알려주세요.</legend><label>이름<input name="name" required autocomplete="name"></label><label>휴대폰 번호<input name="phone" type="tel" required inputmode="tel" autocomplete="tel" pattern="01[0-9]-?\d{3,4}-?\d{4}" placeholder="010-1234-5678" title="휴대폰 번호를 숫자와 하이픈으로 입력해주세요."></label><label class="check"><input name="consent" type="checkbox" required> 상담을 위한 개인정보 수집에 동의합니다.</label></fieldset>
-          <fieldset data-step="5" hidden><legend>조건을 확인했어요.</legend><p>현재 입력 조건을 확인했습니다. 이 데모는 실제 접수를 전송하거나 연락처를 저장하지 않습니다.</p><div class="summary-card" id="summary-card"><ul class="summary-list" id="summary-list"></ul></div><p>상담을 이어갈 때는 이름·전화번호 없이 이사 조건만 복사하거나 공유할 수 있어요.</p><div class="summary-actions"><button type="button" data-action="copy-summary">조건 복사</button><button type="button" data-action="share-summary">조건 공유</button></div><label class="summary-fallback" for="condition-summary" hidden>이사 조건 요약<textarea id="condition-summary" readonly rows="6"></textarea></label></fieldset>
-          <p class="form-error" id="form-error" role="alert"></p><p id="form-status" aria-live="polite"></p><div class="form-actions"><button type="button" data-action="back" hidden>이전</button><button type="button" data-action="next">다음</button><button type="button" data-action="reset" hidden>처음부터 다시 확인</button></div>
+          <fieldset data-step="4" hidden>
+            <legend>상담을 위한 연락처를 알려주세요.</legend>
+            <div class="chat-layout">
+              <img class="chat-mascot" src="mascot-ongim.png" alt="">
+              <div class="chat-body">
+                <p class="bot-bubble">상담을 위해 이름과 연락처만 남겨주세요.</p>
+                <label>이름<input name="name" required autocomplete="name"></label>
+                <label>휴대폰 번호<input name="phone" type="tel" required inputmode="tel" autocomplete="tel" pattern="01[0-9]-?\d{3,4}-?\d{4}" placeholder="010-1234-5678" title="휴대폰 번호를 숫자와 하이픈으로 입력해주세요."></label>
+                <label class="check"><input name="consent" type="checkbox" required> 상담을 위한 개인정보 수집에 동의합니다.</label>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset data-step="5" hidden>
+            <legend>견적 신청이 완료되었어요.</legend>
+            <div class="chat-layout">
+              <img class="chat-mascot" src="mascot-ongim.png" alt="">
+              <div class="chat-body">
+                <p class="bot-bubble">견적 신청이 정상 접수되었습니다! 담당 매니저가 조건을 확인한 뒤 빠르게 연락드릴게요.</p>
+                <div class="receipt-banner" id="receipt-banner">
+                  <div class="receipt-header">
+                    <span class="receipt-label">접수 번호</span>
+                    <strong class="receipt-number" id="receipt-number">EST-20260910-1001</strong>
+                  </div>
+                  <span class="receipt-badge">접수 완료</span>
+                </div>
+                <div class="summary-card" id="summary-card"><ul class="summary-list" id="summary-list"></ul></div>
+                <p class="receipt-note">입력하신 이사 조건이 정상 등록되었으며, 브라우저에 임시저장된 내역은 안전하게 정리되었습니다.</p>
+                <div class="summary-actions">
+                  <button type="button" class="btn-subtle" data-action="copy-summary">상담용 조건 복사</button>
+                  <button type="button" class="btn-subtle" data-action="share-summary">조건 공유</button>
+                </div>
+                <label class="summary-fallback" for="condition-summary" hidden>이사 조건 요약<textarea id="condition-summary" readonly rows="6"></textarea></label>
+              </div>
+            </div>
+          </fieldset>
+          <p class="form-error" id="form-error" role="alert"></p><p id="form-status" aria-live="polite"></p><div class="form-actions"><button type="button" data-action="back" hidden>이전</button><button type="button" data-action="save-draft" class="draft-btn" title="작성 중인 이사 조건을 브라우저에 임시저장합니다">임시저장</button><button type="button" data-action="next">다음</button></div>
         </form>
         <dialog id="postcode-dialog" aria-labelledby="postcode-title">
           <div class="postcode-dialog-header"><h3 id="postcode-title">주소 검색</h3><button type="button" data-action="close-postcode" aria-label="주소 검색 닫기">닫기</button></div>

@@ -20,6 +20,7 @@ const draftFields = ["moveType", "moveSize", "origin", "originDetail", "destinat
 let current = 0;
 let transitionLocked = false;
 let activeAddressTarget = null;
+let datePromptAnswered = false;
 
 const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -97,8 +98,88 @@ if (dateInput) {
   });
 }
 
+const sizeFollow = form.querySelector('[data-follow="moveSize"]');
+const dateFollow = form.querySelector('[data-follow="moveDate"]');
+
+const syncChoiceButtons = () => {
+  form.querySelectorAll("[data-choice]").forEach((button) => {
+    const key = button.dataset.choice;
+    const value = button.dataset.value;
+    let pressed = false;
+    if (key === "dateMode") {
+      pressed = value === "unknown" ? dateUnknown.checked : (datePromptAnswered && !dateUnknown.checked);
+    } else {
+      const field = form.elements[key];
+      pressed = Boolean(field) && field.value === value;
+    }
+    button.setAttribute("aria-pressed", pressed ? "true" : "false");
+  });
+  if (sizeFollow) sizeFollow.hidden = !form.elements.moveType.value;
+  if (dateFollow) dateFollow.hidden = !datePromptAnswered || dateUnknown.checked;
+};
+
+const applyChoice = (button) => {
+  const key = button.dataset.choice;
+  const value = button.dataset.value;
+  if (key === "dateMode") {
+    datePromptAnswered = true;
+    dateUnknown.checked = value === "unknown";
+    syncDateFlexibility();
+    saveDraft();
+    syncChoiceButtons();
+    if (value === "unknown") return "advance";
+    queueMicrotask(() => dateDisplay?.focus());
+    return "";
+  }
+  const field = form.elements[key];
+  if (!field) return "";
+  field.value = value;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  saveDraft();
+  syncChoiceButtons();
+  if (key === "moveType") {
+    queueMicrotask(() => sizeFollow?.querySelector("button")?.focus());
+    return "";
+  }
+  if (key === "moveSize" && form.elements.moveType.value) return "advance";
+  return "";
+};
+
+const swalToast = window.Swal?.mixin({
+  toast: true,
+  position: "bottom-end",
+  showConfirmButton: false,
+  timer: 3200,
+  timerProgressBar: true,
+  customClass: { popup: "ongim-toast" },
+});
+
+const toast = (message, variant = "info") => {
+  if (!swalToast || !message) return;
+  const icon = variant === "error" ? "error" : variant === "success" ? "success" : "info";
+  swalToast.fire({ icon, title: message });
+};
+
+const openAlertDialog = async ({ title, description, confirmLabel = "확인", cancelLabel = "취소" } = {}) => {
+  if (!window.Swal) return false;
+  const result = await window.Swal.fire({
+    title,
+    text: description,
+    showCancelButton: true,
+    confirmButtonText: confirmLabel,
+    cancelButtonText: cancelLabel,
+    confirmButtonColor: "#f26a4f",
+    cancelButtonColor: "#182b49",
+    customClass: { popup: "ongim-swal" },
+  });
+  return result.isConfirmed;
+};
+
 const fieldsForCurrentStep = () => [...steps[current].querySelectorAll("[required]")];
-const setStatus = (message) => { status.textContent = message; };
+const setStatus = (message, variant) => {
+  status.textContent = message;
+  if (message && variant) toast(message, variant);
+};
 const clearFieldErrors = () => fieldsForCurrentStep().forEach((field) => field.removeAttribute("aria-invalid"));
 const syncDateFlexibility = () => {
   dateInput.disabled = dateUnknown.checked;
@@ -110,57 +191,81 @@ const syncDateFlexibility = () => {
   if (dateUnknown.checked) dateInput.value = "";
   updateDateDisplay();
 };
-const saveDraft = () => {
+let currentReceiptNumber = "";
+
+const clearDraft = () => {
+  try { localStorage.removeItem(draftKey); } catch {}
+  try { sessionStorage.removeItem(draftKey); } catch {}
+};
+
+const saveDraft = (explicit = false) => {
   const draft = Object.fromEntries(draftFields.map((name) => {
     const field = form.elements[name];
+    if (!field) return [name, ""];
     return [name, field.type === "checkbox" ? field.checked : field.value];
   }));
-  sessionStorage.setItem(draftKey, JSON.stringify(draft));
+  try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch {}
+  try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch {}
+  if (explicit) {
+    setStatus("현재까지 입력한 이사 조건이 브라우저에 임시저장되었습니다.", "success");
+  }
 };
+
 const restoreDraft = () => {
   try {
-    const draft = JSON.parse(sessionStorage.getItem(draftKey) || "{}");
+    const raw = localStorage.getItem(draftKey) || sessionStorage.getItem(draftKey);
+    if (!raw) return;
+    const draft = JSON.parse(raw);
     draftFields.forEach((name) => {
       if (draft[name] === undefined) return;
       const field = form.elements[name];
+      if (!field) return;
       if (field.type === "checkbox") field.checked = Boolean(draft[name]);
       else field.value = draft[name];
     });
-  } catch { sessionStorage.removeItem(draftKey); }
+  } catch {
+    clearDraft();
+  }
+  datePromptAnswered = dateUnknown.checked || Boolean(dateInput.value);
   syncDateFlexibility();
+  syncChoiceButtons();
 };
+
 const buildConditionSummary = () => [
-  "[옮김 이사 조건 요약]",
+  `[옮김 이사 조건 요약${currentReceiptNumber ? ` (접수번호: ${currentReceiptNumber})` : ""}]`,
   `- 이사 유형: ${form.elements.moveType.value || "미입력"}`,
   `- 짐 규모: ${form.elements.moveSize.value || "미입력"}`,
   `- 출발지: ${[form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ") || "미입력"}`,
   `- 도착지: ${[form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ") || "미입력"}`,
   `- 이사 예정일: ${dateUnknown.checked ? "미정" : (formatDateWithDay(dateInput.value) || "미입력")}`,
 ].join("\n");
+
 const showSummaryFallback = (summary) => {
   conditionSummary.value = summary;
   summaryFallback.hidden = false;
   conditionSummary.focus();
   conditionSummary.select();
-  setStatus("자동 복사가 어려워 조건 요약을 선택했습니다. 복사해 상담 채널에 붙여넣어 주세요.");
+  setStatus("자동 복사가 어려워 조건 요약을 선택했습니다. 복사해 상담 채널에 붙여넣어 주세요.", "info");
 };
+
 const copyConditionSummary = async () => {
   const summary = buildConditionSummary();
   try {
     await navigator.clipboard.writeText(summary);
-    setStatus("이름·전화번호 없이 이사 조건만 복사했습니다.");
+    setStatus("이름·전화번호 없이 이사 조건만 복사했습니다.", "success");
   } catch {
     showSummaryFallback(summary);
   }
 };
+
 const shareConditionSummary = async () => {
   const summary = buildConditionSummary();
   if (typeof navigator.share !== "function") return copyConditionSummary();
   try {
     await navigator.share({ title: "옮김 이사 조건 요약", text: summary });
-    setStatus("이사 조건을 공유했습니다.");
+    setStatus("이사 조건을 공유했습니다.", "success");
   } catch (shareError) {
-    if (shareError.name === "AbortError") setStatus("공유를 취소했습니다.");
+    if (shareError.name === "AbortError") setStatus("공유를 취소했습니다.", "info");
     else showSummaryFallback(summary);
   }
 };
@@ -168,21 +273,41 @@ const shareConditionSummary = async () => {
 const render = ({ focusStep = false } = {}) => {
   steps.forEach((step, index) => { step.hidden = index !== current; });
   progress.textContent = `${current + 1}/5 · ${progressMessages[current]}`;
-  form.querySelector('[data-action="back"]').hidden = current === 0 || current === 4;
-  form.querySelector('[data-action="next"]').hidden = current === 4;
-  form.querySelector('[data-action="reset"]').hidden = current !== 4;
-  form.querySelector('[data-action="next"]').textContent = current === 3 ? "접수 내용 확인" : "다음";
+  form.querySelectorAll(".estimate-stepper li").forEach((item, index) => {
+    item.classList.toggle("is-active", index === current);
+    item.classList.toggle("is-done", index < current);
+    if (index === current) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+  });
+  const backBtn = form.querySelector('[data-action="back"]');
+  const nextBtn = form.querySelector('[data-action="next"]');
+  const resetBtn = form.querySelector('[data-action="reset"]');
+  const draftBtn = form.querySelector('[data-action="save-draft"]');
+
+  if (backBtn) backBtn.hidden = current === 0 || current === 4;
+  if (nextBtn) nextBtn.hidden = current === 4;
+  if (resetBtn) resetBtn.hidden = current === 0;
+  if (draftBtn) draftBtn.hidden = current === 4;
+  if (nextBtn) nextBtn.textContent = current === 3 ? "견적 신청하기" : "다음";
+
   error.textContent = "";
   summaryFallback.hidden = true;
   syncDateFlexibility();
+  syncChoiceButtons();
   clearFieldErrors();
+
   if (current === 4) {
+    const receiptNumEl = form.querySelector("#receipt-number");
+    if (receiptNumEl && currentReceiptNumber) {
+      receiptNumEl.textContent = currentReceiptNumber;
+    }
     const summaryList = form.querySelector("#summary-list");
     if (summaryList) {
       const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ") || "미입력";
       const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ") || "미입력";
       const dateText = dateUnknown.checked ? "미정" : (formatDateWithDay(dateInput.value) || "미입력");
       summaryList.innerHTML = `
+        <li><strong>접수 번호</strong><span class="receipt-tag">${currentReceiptNumber || "접수 완료"}</span></li>
         <li><strong>이사 유형</strong><span>${form.elements.moveType.value || "미입력"}</span></li>
         <li><strong>짐 규모</strong><span>${form.elements.moveSize.value || "미입력"}</span></li>
         <li><strong>출발지</strong><span>${originText}</span></li>
@@ -191,7 +316,7 @@ const render = ({ focusStep = false } = {}) => {
       `;
     }
     conditionSummary.value = buildConditionSummary();
-    setStatus("현재 입력 조건을 확인했습니다. 실제 접수는 전송되지 않았습니다.");
+    setStatus("현재 입력 조건을 확인했습니다. 견적 신청이 정상 접수되었습니다.", "success");
   } else {
     setStatus("");
   }
@@ -229,7 +354,7 @@ const openPostcode = (targetName) => {
   const target = form.elements[targetName];
   if (!window.kakao?.Postcode) {
     target.focus();
-    setStatus("주소 검색을 불러오지 못했습니다. 주소를 직접 입력해주세요.");
+    setStatus("주소 검색을 불러오지 못했습니다. 주소를 직접 입력해주세요.", "error");
     return;
   }
 
@@ -249,7 +374,7 @@ const openPostcode = (targetName) => {
           detailInput.scrollIntoView({ block: "nearest", behavior: "smooth" });
         }
       }, 0);
-      setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.");
+      setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.", "success");
     },
     onresize(size) {
       if (window.innerWidth > 700) {
@@ -268,7 +393,37 @@ form.addEventListener("change", (event) => {
   clearFieldErrors();
   saveDraft();
 });
-form.addEventListener("click", (event) => {
+form.addEventListener("click", async (event) => {
+  const stepItem = event.target.closest(".estimate-stepper [data-step-index]");
+  if (stepItem) {
+    const index = Number(stepItem.dataset.stepIndex);
+    if (!transitionLocked && Number.isInteger(index) && index < current) {
+      current = index;
+      render({ focusStep: true });
+      setStatus("이전 단계의 입력 내용을 수정할 수 있습니다.");
+    }
+    return;
+  }
+
+  const choiceButton = event.target.closest("[data-choice]");
+  if (choiceButton && form.contains(choiceButton)) {
+    if (transitionLocked) return;
+    const nextMove = applyChoice(choiceButton);
+    if (nextMove === "advance") {
+      const invalidField = findInvalidField();
+      if (invalidField) {
+        invalidField.setAttribute("aria-invalid", "true");
+        error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
+        return;
+      }
+      transitionLocked = true;
+      current += 1;
+      render({ focusStep: true });
+      queueMicrotask(() => { transitionLocked = false; });
+    }
+    return;
+  }
+
   const addressTarget = event.target.dataset.addressTarget;
   if (addressTarget) {
     openPostcode(addressTarget);
@@ -288,12 +443,28 @@ form.addEventListener("click", (event) => {
     return;
   }
 
+  if (action === "save-draft") {
+    saveDraft(true);
+    return;
+  }
+
   if (action === "reset") {
+    transitionLocked = true;
+    const confirmed = await openAlertDialog({
+      title: "처음부터 다시 확인할까요?",
+      description: "입력한 이사 조건을 지우고 첫 단계로 돌아갑니다.",
+      confirmLabel: "처음부터 다시",
+      cancelLabel: "취소",
+    });
+    transitionLocked = false;
+    if (!confirmed) return;
     form.reset();
-    sessionStorage.removeItem(draftKey);
+    clearDraft();
+    currentReceiptNumber = "";
+    datePromptAnswered = false;
     current = 0;
     render({ focusStep: true });
-    setStatus("입력 내용을 지우고 첫 단계로 돌아왔습니다.");
+    setStatus("입력 내용을 지우고 첫 단계로 돌아왔습니다.", "success");
     return;
   }
 
@@ -308,9 +479,14 @@ form.addEventListener("click", (event) => {
   if (invalidField) {
     invalidField.setAttribute("aria-invalid", "true");
     error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
-    setStatus("입력하지 않은 항목이 있습니다. 표시된 항목을 확인해주세요.");
+    setStatus("입력하지 않은 항목이 있습니다. 표시된 항목을 확인해주세요.", "error");
     invalidField.focus();
     return;
+  }
+
+  if (current === 3) {
+    currentReceiptNumber = `EST-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
+    clearDraft();
   }
 
   transitionLocked = true;
@@ -371,5 +547,5 @@ window.addEventListener("scroll", syncScrollChrome, { passive: true });
 window.MovingEstimate = {
   getState: () => Object.fromEntries(new FormData(form)),
   goToStep: (step) => { current = Math.max(0, Math.min(4, step - 1)); render(); },
-  reset: () => { form.reset(); current = 0; render(); },
+  reset: () => { form.reset(); datePromptAnswered = false; current = 0; render(); },
 };

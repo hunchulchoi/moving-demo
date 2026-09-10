@@ -254,14 +254,148 @@ p {
   padding-top: 28px;
   padding-bottom: 36px;
 }
-.estimate-shell form { max-width: 600px; }
-.estimate-shell fieldset { display: grid; gap: 12px; padding: 0; border: 0; }
-.estimate-shell legend {
-  margin-bottom: 10px;
-  color: #182b49;
-  font-size: 1.35rem;
-  font-weight: 800;
+.estimate-shell form { max-width: 720px; }
+.estimate-note { max-width: 42rem; }
+.estimate-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
 }
+.estimate-toolbar > [data-action="reset"] {
+  flex: 0 0 auto;
+  min-height: 40px;
+  border: 1px solid rgb(24 43 73 / 0.18);
+  border-radius: 999px;
+  padding: 0 14px;
+  color: #182b49;
+  background: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.estimate-toolbar > [data-action="reset"]:hover {
+  border-color: #f26a4f;
+  color: #f26a4f;
+}
+.estimate-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  flex: 1;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.estimate-stepper li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: #5f6370;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.estimate-stepper li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: calc(50% + 16px);
+  right: calc(-50% + 16px);
+  height: 2px;
+  background: #dcd6cf;
+}
+.estimate-stepper li.is-done:not(:last-child)::after,
+.estimate-stepper li.is-active:not(:last-child)::after { background: #f26a4f; }
+.estimate-stepper span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #dcd6cf;
+  color: #5f6370;
+  font-variant-numeric: tabular-nums;
+  z-index: 1;
+}
+.estimate-stepper li.is-done span,
+.estimate-stepper li.is-active span {
+  border-color: #f26a4f;
+  background: #f26a4f;
+  color: #fff9f2;
+.estimate-stepper li.is-active { color: #182b49; }
+#estimate-progress { margin: 0 0 12px; font-size: 0.95rem; font-weight: 700; color: #182b49; }
+[hidden], .estimate-shell fieldset[hidden] { display: none !important; }
+.estimate-shell fieldset { position: relative; display: grid; gap: 12px; padding: 0; border: 0; }
+.estimate-shell legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.chat-layout {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.chat-mascot {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 12px rgb(24 43 73 / 0.16));
+}
+.chat-body { display: grid; gap: 12px; }
+.bot-bubble {
+  max-width: 36rem;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 4px 16px 16px 16px;
+  background: #fff;
+  color: #182b49;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.45;
+  box-shadow: 0 8px 18px rgb(24 43 73 / 0.06);
+}
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choice-row button {
+  min-height: 44px;
+  border: 1px solid rgb(24 43 73 / 0.14);
+  border-radius: 999px;
+  padding: 0 16px;
+  color: #182b49;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.3s var(--ease-out), background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.choice-row button:hover {
+  border-color: #f26a4f;
+  color: #f26a4f;
+  transform: translateY(-1px);
+}
+.choice-row button[aria-pressed="true"] {
+  color: #fff9f2;
+  background: #f26a4f;
+  border-color: #f26a4f;
+}
+.choice-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.chat-follow { display: grid; gap: 12px; }
 .estimate-shell label { display: grid; gap: 8px; font-weight: 700; }
 .estimate-shell label span { color: #5f6370; font-size: .9rem; font-weight: 500; }
 .estimate-shell input, .estimate-shell select {
@@ -417,7 +551,93 @@ p {
 .summary-actions button:active, .form-actions button:active { transform: scale(0.98); }
 .summary-actions button + button, .form-actions button:first-child { background: #dcd5e8; color: #182b49; }
 .summary-fallback textarea { width: 100%; resize: vertical; }
+.receipt-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #fff;
+  border: 1.5px solid #2e7d32;
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin: 16px 0 12px;
+  box-shadow: 0 4px 12px rgb(46 125 50 / 0.08);
+}
+.receipt-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.receipt-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #5f6370;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.receipt-number {
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #182b49;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.receipt-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #1b5e20;
+  background: #e8f5e9;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.receipt-note {
+  font-size: 0.88rem;
+  color: #5f6370;
+  margin: 8px 0 16px;
+  line-height: 1.45;
+}
+.receipt-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 800;
+  color: #2e7d32;
+}
+.summary-actions .btn-subtle {
+  background: #fff !important;
+  color: #182b49 !important;
+  border: 1px solid rgb(24 43 73 / 0.2) !important;
+  font-size: 0.9rem !important;
+  min-height: 42px !important;
+}
+.summary-actions .btn-subtle:hover {
+  background: #ede7f6 !important;
+  border-color: #182b49 !important;
+}
+.form-actions button.draft-btn {
+  background: transparent !important;
+  color: #182b49 !important;
+  border: 1px solid #aaa2bd !important;
+}
+.form-actions button.draft-btn:hover {
+  background: #ede7f6 !important;
+  border-color: #182b49 !important;
+}
 .form-error { color: #a62929; font-weight: 700; }
+.swal2-popup.ongim-swal {
+  font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif;
+  color: #20242b;
+  background: #fff9f2;
+  border-radius: 16px;
+}
+.swal2-popup.ongim-swal .swal2-title { color: #182b49; }
+.swal2-popup.ongim-toast {
+  font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif;
+  background: #182b49;
+  color: #fff9f2;
+}
+.swal2-popup.ongim-toast .swal2-title { color: #fff9f2; font-size: 0.95rem; }
+
 html.modal-open,
 body.modal-open {
   overflow: hidden !important;
@@ -804,6 +1024,11 @@ body.modal-open {
   .cases, .policy { border-radius: 0; max-width: none; }
   .policy { margin-top: 16px; }
   .estimate-shell { border-radius: 16px 16px 0 0; padding-top: 24px; padding-bottom: 28px; }
+  .chat-layout { grid-template-columns: 56px minmax(0, 1fr); gap: 8px; }
+  .estimate-toolbar { flex-wrap: wrap; }
+  .estimate-stepper { min-width: 0; width: 100%; }
+  .estimate-stepper li { font-size: 0.7rem; }
+  .chat-mascot { width: 56px; height: 56px; }
   #postcode-dialog {
     width: 100%;
     max-width: none;
