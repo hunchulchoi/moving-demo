@@ -4,7 +4,7 @@ import { changeStaffRole, createSession, disableStaffAccount, findActiveSession,
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
 import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs";
-import { issueReviewToken, listPublicReviews, submitReview, updateReviewStatus } from "./reviews.mjs";
+import { issueReviewToken, listAdminReviews, listPublicReviews, submitReview, updateReviewStatus } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -248,6 +248,11 @@ async function handleReviewTokenIssue(request, response, client, bookingId) {
   sendJson(response, 201, { token });
 }
 
+async function handleAdminReviewList(request, response, client, url) {
+  const session = await requireStaff(request, response, client); if (!session) return;
+  sendJson(response, 200, await listAdminReviews(client, { status: url.searchParams.get("status") ?? undefined }));
+}
+
 export function createServer({ client, attachmentStorage }) {
   return http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -346,6 +351,7 @@ export function createServer({ client, attachmentStorage }) {
     if (request.method === "POST" && bookingMatch) { handleBookingCreate(request, response, client, Number(bookingMatch[1])).catch((error) => { if (!response.headersSent && ["validation_error", "not_bookable"].includes(error.code)) sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent && error.code === "booking_exists") sendJson(response, 409, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const attachmentMatch = url.pathname.match(/^\/api\/v1\/admin\/intakes\/(\d+)\/attachments$/);
     if (request.method === "POST" && attachmentMatch) { handleIntakeAttachment(request, response, client, Number(attachmentMatch[1]), attachmentStorage).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code, fields: error.fields } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    if (request.method === "GET" && url.pathname === "/api/v1/admin/reviews") { handleAdminReviewList(request, response, client, url).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const adminReviewMatch = url.pathname.match(/^\/api\/v1\/admin\/reviews\/(\d+)\/status$/);
     if (request.method === "PATCH" && adminReviewMatch) { handleAdminReviewStatus(request, response, client, Number(adminReviewMatch[1])).catch((error) => { if (!response.headersSent && error.code === "forbidden") sendJson(response, 403, { error: { code: error.code } }); else if (!response.headersSent && error.code === "not_found") sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent && ["validation_error", "consent_required"].includes(error.code)) sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const reviewTokenIssueMatch = url.pathname.match(/^\/api\/v1\/admin\/bookings\/(\d+)\/review-token$/);

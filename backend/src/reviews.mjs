@@ -33,6 +33,17 @@ export async function listPublicReviews(client) {
   );
   return reviews.rows.map((review) => ({ rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }));
 }
+export async function listAdminReviews(client, { status } = {}) {
+  if (status !== undefined && !['pending', 'published', 'blinded'].includes(status)) { const error = new Error('invalid review status'); error.code = 'validation_error'; throw error; }
+  const result = await client.query(
+    `SELECT id, rating, body, status, consented_for_publication
+       FROM review
+      WHERE ($1::text IS NULL OR status = $1)
+      ORDER BY created_at DESC, id DESC`,
+    [status ?? null],
+  );
+  return result.rows.map((review) => ({ id: review.id, rating: review.rating, body: review.body, status: review.status, consentedForPublication: review.consented_for_publication }));
+}
 export async function updateReviewStatus(client, reviewId, input, { actorStaffAccountId }) {
   if (!['published', 'blinded'].includes(input?.status) || typeof input?.reason !== 'string' || !input.reason.trim()) { const error = new Error('invalid review status'); error.code = 'validation_error'; throw error; }
   await client.query("BEGIN");
