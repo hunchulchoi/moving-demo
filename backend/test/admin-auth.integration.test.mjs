@@ -31,7 +31,7 @@ async function withServer(t) {
   await client.query(`CREATE SCHEMA "${schema}"`);
   await client.query(`SET search_path TO "${schema}"`);
   await runMigrations(client);
-  const server = createServer({ client, attachmentStorage: { bucket: "moving-private", createUploadUrl: async () => "https://minio.test/upload" } });
+  const server = createServer({ client, attachmentStorage: { bucket: "moving-private", createUploadUrl: async () => "https://minio.test/upload", createDownloadUrl: async () => "https://minio.test/download" } });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -241,6 +241,11 @@ integration("returns only published consented reviews from the public API", asyn
   const { rows: [customer] } = await client.query("INSERT INTO customer (full_name, phone) VALUES ('김후기','01066667777') RETURNING id"); const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo,move_type,origin_summary) VALUES ($1,'completed','INT-PUB-HTTP',false,'studio','서울 마포구') RETURNING id",[customer.id]); const { rows: [estimate] } = await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1000) RETURNING id",[intake.id]); const { rows: [booking] } = await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]); await client.query("INSERT INTO review (booking_id,rating,body,consented_for_publication,status) VALUES ($1,4,'공개 API 후기',true,'published')",[booking.id]);
   const response=await fetch(`${base}/api/v1/public/reviews`); const body=await response.json();
   assert.equal(response.status,200); assert.equal(body[0].customerName,'김*기'); assert.equal(JSON.stringify(body).includes('01066667777'),false);
+});
+
+integration("returns a short-lived photo URL only for a published consented review", async (t) => {
+  const { base, client } = await withServer(t); const { rows: [customer] } = await client.query("INSERT INTO customer (full_name,phone) VALUES ('공개사진','01068686868') RETURNING id"); const { rows: [intake] } = await client.query("INSERT INTO intake (customer_id,status,intake_number,is_demo) VALUES ($1,'completed','INT-PHOTO-DOWNLOAD',false) RETURNING id",[customer.id]); const { rows: [estimate] } = await client.query("INSERT INTO estimate (intake_id,status,amount_krw) VALUES ($1,'accepted',1) RETURNING id",[intake.id]); const { rows: [booking] } = await client.query("INSERT INTO booking (estimate_id,status) VALUES ($1,'completed') RETURNING id",[estimate.id]); const { rows: [review] } = await client.query("INSERT INTO review (booking_id,rating,body,consented_for_publication,status) VALUES ($1,5,'공개 사진',true,'published') RETURNING id",[booking.id]); const { rows: [attachment] } = await client.query("INSERT INTO attachment (entity_type,entity_id,purpose,bucket,object_key,content_type,byte_size,checksum_sha256) VALUES ('review',$1,'customer_review','moving-private','attachments/public-photo','image/jpeg',1,$2) RETURNING id",[review.id,'f'.repeat(64)]); await client.query("INSERT INTO review_attachment (review_id,attachment_id) VALUES ($1,$2)",[review.id,attachment.id]);
+  const response=await fetch(`${base}/api/v1/public/reviews/${review.id}/attachments/${attachment.id}`); const body=await response.json(); assert.equal(response.status,200); assert.deepEqual(body,{downloadUrl:'https://minio.test/download',contentType:'image/jpeg'});
 });
 
 integration("lets an administrator publish a consented pending review", async (t) => {

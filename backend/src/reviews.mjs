@@ -52,6 +52,20 @@ export async function listPublicReviews(client) {
   );
   return reviews.rows.map((review) => ({ rating: review.rating, body: review.body, customerName: maskName(review.full_name), moveType: review.move_type, originSummary: review.origin_summary }));
 }
+export async function getPublicReviewAttachment(client, reviewId, attachmentId) {
+  const result = await client.query(
+    `SELECT a.bucket, a.object_key, a.content_type
+       FROM review r
+       JOIN review_attachment ra ON ra.review_id = r.id
+       JOIN attachment a ON a.id = ra.attachment_id
+      WHERE r.id = $1 AND a.id = $2
+        AND r.status = 'published' AND r.consented_for_publication = true
+        AND a.deleted_at IS NULL`,
+    [reviewId, attachmentId],
+  );
+  if (!result.rowCount) return null;
+  return { bucket: result.rows[0].bucket, objectKey: result.rows[0].object_key, contentType: result.rows[0].content_type };
+}
 export async function listAdminReviews(client, { status } = {}) {
   if (status !== undefined && !['pending', 'published', 'blinded'].includes(status)) { const error = new Error('invalid review status'); error.code = 'validation_error'; throw error; }
   const result = await client.query(

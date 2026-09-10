@@ -4,7 +4,7 @@ import { changeStaffRole, createSession, disableStaffAccount, findActiveSession,
 import { addConsultationNote, assignIntake, createManualIntake, getAdminIntake, listAdminIntakes, transitionIntakeStatus } from "./admin-intakes.mjs";
 import { createBookingFromEstimate, createEstimateVersion, listEstimateVersions } from "./estimates.mjs";
 import { createAttachment, toPublicAttachment } from "./storage/attachments.mjs";
-import { createReviewAttachmentUpload, issueReviewToken, listAdminReviews, listPublicReviews, revokeReviewToken, submitReview, updateReviewStatus } from "./reviews.mjs";
+import { createReviewAttachmentUpload, getPublicReviewAttachment, issueReviewToken, listAdminReviews, listPublicReviews, revokeReviewToken, submitReview, updateReviewStatus } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 
 function sendJson(response, status, body, headers = {}) {
@@ -243,6 +243,13 @@ async function handlePublicReviewAttachment(request, response, client, token, at
   sendJson(response, 201, { attachment: toPublicAttachment(attachment), uploadUrl });
 }
 
+async function handlePublicReviewAttachmentDownload(response, client, reviewId, attachmentId, attachmentStorage) {
+  if (!attachmentStorage?.createDownloadUrl) { sendJson(response, 503, { error: { code: "storage_unavailable" } }); return; }
+  const attachment = await getPublicReviewAttachment(client, reviewId, attachmentId);
+  if (!attachment) { sendJson(response, 404, { error: { code: "not_found" } }); return; }
+  sendJson(response, 200, { downloadUrl: await attachmentStorage.createDownloadUrl({ objectKey: attachment.objectKey, contentType: attachment.contentType }), contentType: attachment.contentType });
+}
+
 async function handleAdminReviewStatus(request, response, client, reviewId) {
   const session = await requireStaff(request, response, client); if (!session) return;
   await updateReviewStatus(client, reviewId, await readJson(request), { actorStaffAccountId: session.staffAccountId });
@@ -375,6 +382,8 @@ export function createServer({ client, attachmentStorage }) {
     if (request.method === "POST" && reviewAttachmentMatch) { handlePublicReviewAttachment(request, response, client, reviewAttachmentMatch[1], attachmentStorage).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code, fields: error.fields } }); else if (!response.headersSent && error.code === "invalid_token") sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     const reviewMatch = url.pathname.match(/^\/api\/v1\/public\/review-tokens\/([^/]+)$/);
     if (request.method === "POST" && reviewMatch) { handlePublicReview(request, response, client, reviewMatch[1]).catch((error) => { if (!response.headersSent && error.code === "validation_error") sendJson(response, 422, { error: { code: error.code } }); else if (!response.headersSent && ["invalid_token", "review_exists"].includes(error.code)) sendJson(response, 404, { error: { code: error.code } }); else if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
+    const publicReviewAttachmentMatch = url.pathname.match(/^\/api\/v1\/public\/reviews\/(\d+)\/attachments\/(\d+)$/);
+    if (request.method === "GET" && publicReviewAttachmentMatch) { handlePublicReviewAttachmentDownload(response, client, Number(publicReviewAttachmentMatch[1]), Number(publicReviewAttachmentMatch[2]), attachmentStorage).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     if (request.method === "GET" && url.pathname === "/api/v1/public/reviews") { listPublicReviews(client).then((reviews) => sendJson(response, 200, reviews)).catch(() => { if (!response.headersSent) sendJson(response, 500, { error: { code: "internal_error" } }); }); return; }
     sendJson(response, 404, { error: { code: "not_found" } });
   });
