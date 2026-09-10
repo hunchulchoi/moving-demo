@@ -16,6 +16,7 @@ import { listAuditEvents } from "./audit-events.mjs";
 import { canConfirmReviewAttachmentUpload, createReviewAttachmentUpload, getAdminReviewDetail, getFeaturedReviewConfiguration, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listAdminReviews, listPublicReviews, replaceFeaturedReviews, revokeReviewToken, submitReview, updateReviewStatus, upsertAdminReviewReply, withdrawReviewPublicationConsent } from "./reviews.mjs";
 import { createPublicIntake } from "./intakes.mjs";
 import { createCustomerOAuthSession, findCustomerOAuthSession, invalidateCustomerOAuthSession, upsertKakaoIdentity } from "./auth/customer-oauth-sessions.mjs";
+import { shortTermBaseAt, toKmaGrid } from "./weather/kma-client.mjs";
 
 function sendJson(response, status, body, headers = {}) {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8", ...headers });
@@ -91,7 +92,10 @@ async function handleAdminWeather(request, response, client, url, weatherClient)
   const session = await requireStaff(request, response, client); if (!session) return;
   if (!weatherClient) { sendJson(response, 503, { error: { code: "weather_unavailable" } }); return; }
   try {
-    const conditions = await weatherClient.getConditions({ nx: Number(url.searchParams.get("nx")), ny: Number(url.searchParams.get("ny")), baseDate: url.searchParams.get("baseDate"), baseTime: url.searchParams.get("baseTime"), warningRegion: url.searchParams.get("warningRegion") });
+    const hasGrid = url.searchParams.has("nx") || url.searchParams.has("ny");
+    const grid = hasGrid ? { nx: Number(url.searchParams.get("nx")), ny: Number(url.searchParams.get("ny")) } : toKmaGrid({ longitude: Number(url.searchParams.get("longitude")), latitude: Number(url.searchParams.get("latitude")) });
+    const base = url.searchParams.has("baseDate") || url.searchParams.has("baseTime") ? { baseDate: url.searchParams.get("baseDate"), baseTime: url.searchParams.get("baseTime") } : shortTermBaseAt();
+    const conditions = await weatherClient.getConditions({ ...grid, ...base, warningRegion: url.searchParams.get("warningRegion") });
     sendJson(response, 200, conditions, { "cache-control": "no-store" });
   } catch (error) {
     sendJson(response, error.code === "weather_validation_error" ? 422 : 502, { error: { code: error.code === "weather_validation_error" ? error.code : "weather_unavailable" } });
