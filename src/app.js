@@ -8,6 +8,7 @@ const status = document.querySelector("#form-status");
 const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착 지역을 알려주세요.", "희망 일정을 알려주세요.", "상담 연락처를 알려주세요.", "입력 조건을 확인했어요."];
 const dateInput = form.elements.moveDate;
 const dateDisplay = form.querySelector("#move-date-display");
+const phoneInput = form.elements.phone;
 const datePickerBox = form.querySelector("#date-picker-box");
 const dateUnknown = form.elements.dateUnknown;
 const dateBadge = form.querySelector("#date-badge");
@@ -105,12 +106,27 @@ if (dateInput) {
   });
 }
 
+const formatPhoneNumber = (value) => {
+  const digits = String(value || "").replace(/\D/g, "").slice(0, 11);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+  return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
+};
+
+if (phoneInput) {
+  phoneInput.addEventListener("input", () => {
+    const formatted = formatPhoneNumber(phoneInput.value);
+    if (phoneInput.value !== formatted) phoneInput.value = formatted;
+  });
+}
+
 const sizeFollow = form.querySelector('[data-follow="moveSize"]');
 const dateFollow = form.querySelector('[data-follow="moveDate"]');
 const chatThread = document.querySelector("#chat-thread");
 const typeChoices = form.querySelector('[aria-label="이사 유형"]');
 const sizeChoices = form.querySelector('[aria-label="짐 규모"]');
 const dateChoices = form.querySelector('[aria-label="일정 선택"]');
+const choiceAnswers = [...form.querySelectorAll("[data-answer]")];
 
 const appendChat = (role, text) => {
   if (!chatThread || !text) return;
@@ -214,6 +230,11 @@ const syncChoiceButtons = () => {
   if (sizeChoices) sizeChoices.hidden = Boolean(form.elements.moveSize.value);
   if (dateChoices) dateChoices.hidden = datePromptAnswered;
   if (dateFollow) dateFollow.hidden = !datePromptAnswered || dateUnknown.checked;
+  choiceAnswers.forEach((answer) => {
+    const field = form.elements[answer.dataset.answer];
+    answer.textContent = field?.value || "";
+    answer.hidden = !field?.value;
+  });
   syncChatThread();
 };
 
@@ -303,7 +324,35 @@ const setStatus = (message, variant) => {
   status.textContent = message;
   if (message && variant) toast(message, variant);
 };
-const clearFieldErrors = () => fieldsForCurrentStep().forEach((field) => field.removeAttribute("aria-invalid"));
+const clearFieldErrors = () => fieldsForCurrentStep().forEach((field) => {
+  field.removeAttribute("aria-invalid");
+  field.classList.remove("input-shake");
+  const feedback = form.querySelector(`[data-error-for="${field.name}"]`);
+  if (feedback) feedback.textContent = "";
+});
+const markFieldInvalid = (field) => {
+  field.setAttribute("aria-invalid", "true");
+  field.classList.remove("input-shake");
+  void field.offsetWidth;
+  field.classList.add("input-shake");
+  const feedback = form.querySelector(`[data-error-for="${field.name}"]`);
+  if (feedback) feedback.textContent = field.name === "phone" ? "휴대폰 번호를 010-1234-5678 형식으로 입력해주세요." : "이름을 입력해주세요.";
+};
+const validateContactField = (field) => {
+  if (!field || (field.name !== "name" && field.name !== "phone")) return true;
+  if (field.checkValidity()) {
+    field.removeAttribute("aria-invalid");
+    field.classList.remove("input-shake");
+    const feedback = form.querySelector(`[data-error-for="${field.name}"]`);
+    if (feedback) feedback.textContent = "";
+    return true;
+  }
+  markFieldInvalid(field);
+  return false;
+};
+form.querySelectorAll("input[name='name'], input[name='phone']").forEach((field) => {
+  field.addEventListener("blur", () => validateContactField(field));
+});
 const syncDateFlexibility = () => {
   dateInput.disabled = dateUnknown.checked;
   dateInput.required = !dateUnknown.checked;
@@ -381,6 +430,8 @@ const promptToRestoreDraft = async () => {
   if (shouldRestore === undefined) return false;
   if (!shouldRestore) {
     clearDraft();
+    syncEstimateHash(false);
+    closeEstimate();
     return false;
   }
   restoreDraft(draft);
@@ -629,11 +680,11 @@ form.addEventListener("click", async (event) => {
     if (nextMove === "advance") {
       const invalidField = findInvalidField();
       if (invalidField) {
-        invalidField.setAttribute("aria-invalid", "true");
+        fieldsForCurrentStep().filter((field) => !field.checkValidity()).forEach(markFieldInvalid);
         error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
         return;
       }
-      advanceStep(currentUserReply());
+      advanceStep();
     }
     return;
   }
@@ -692,7 +743,7 @@ form.addEventListener("click", async (event) => {
 
   const invalidField = findInvalidField();
   if (invalidField) {
-    invalidField.setAttribute("aria-invalid", "true");
+    fieldsForCurrentStep().filter((field) => !field.checkValidity()).forEach(markFieldInvalid);
     error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
     setStatus("입력하지 않은 항목이 있습니다. 표시된 항목을 확인해주세요.", "error");
     invalidField.focus();
@@ -764,8 +815,9 @@ const syncScrollChrome = () => {
   header?.classList.toggle("is-scrolled", window.scrollY > 8);
 };
 
+let observer = null;
 if (!reduceMotion && "IntersectionObserver" in window) {
-  const observer = new IntersectionObserver((entries) => {
+  observer = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       if (!entry.isIntersecting) return;
       entry.target.classList.add("is-visible");
@@ -789,9 +841,24 @@ window.MovingEstimate = {
 import("./work-cases.mjs").then(({ recentWorkCases }) => {
   const container = document.querySelector("#recent-work-cases");
   if (!container) return;
-  container.replaceChildren(...recentWorkCases.map((item) => {
+  const cards = recentWorkCases.map((item) => {
     const card = document.createElement("article");
     card.className = "case-card reveal";
+    if (item.image) {
+      const media = document.createElement("div");
+      media.className = "case-media";
+      const img = document.createElement("img");
+      img.src = item.image;
+      img.alt = item.imageAlt || item.title;
+      img.width = 800;
+      img.height = 500;
+      img.loading = "lazy";
+      img.decoding = "async";
+      media.append(img);
+      card.append(media);
+    }
+    const body = document.createElement("div");
+    body.className = "case-body";
     const meta = document.createElement("p"); meta.className = "case-meta"; meta.textContent = `${item.date} · ${item.area}`;
     const service = document.createElement("span"); service.className = "case-service"; service.textContent = item.service;
     const title = document.createElement("h3"); title.textContent = item.title;
@@ -799,6 +866,14 @@ import("./work-cases.mjs").then(({ recentWorkCases }) => {
     const footer = document.createElement("div"); footer.className = "case-footer";
     const tag = document.createElement("span"); tag.className = "case-tag"; tag.textContent = item.tag;
     const demo = document.createElement("span"); demo.className = "case-demo"; demo.textContent = "데모 사례";
-    footer.append(tag, demo); card.append(meta, service, title, detail, footer); return card;
-  }));
+    footer.append(tag, demo);
+    body.append(meta, service, title, detail, footer);
+    card.append(body);
+    return card;
+  });
+  container.replaceChildren(...cards);
+  cards.forEach((card) => {
+    if (observer) observer.observe(card);
+    else card.classList.add("is-visible");
+  });
 });

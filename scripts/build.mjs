@@ -20,7 +20,7 @@ const app = await readFile(new URL("app.js", source), "utf8");
 const productionApp = app.replace(/window\.MovingEstimate\s*=\s*\{[\s\S]*?\};/, "");
 const appVersion = createHash("sha256").update(compact(productionApp)).digest("hex").slice(0, 12);
 
-for (const file of ["index.html", "privacy.html", "about.html", "terms.html", "styles.css", "app.js"]) {
+for (const file of ["index.html", "privacy.html", "about.html", "terms.html", "styles.css", "app.js", "work-cases.mjs"]) {
   let content = await readFile(new URL(file, source), "utf8");
   if (file.endsWith(".html")) content = content.replaceAll("__ASSET_VERSION__", stylesheetVersion).replaceAll("__APP_VERSION__", appVersion);
   if (file === "app.js") content = productionApp;

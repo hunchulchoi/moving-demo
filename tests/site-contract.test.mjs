@@ -42,7 +42,7 @@ test("container build includes build-script inputs", async () => {
   assert.match(nginx, /X-Frame-Options/);
   assert.match(nginx, /X-Content-Type-Options/);
   assert.match(nginx, /error_page 404 \/404\.html/);
-  assert.ok(nginx.includes("location ~* \\.(?:css|js)$"));
+  assert.match(nginx, /location ~\* \\\.\(\?:css\|js(?:\|mjs)?\)\$/);
   assert.match(nginx, /expires 1y/);
   assert.match(nginx, /location = \/index\.html/);
   assert.match(nginx, /expires -1/);
@@ -59,7 +59,7 @@ test("landing HTML is briefly cacheable while hashed assets retain their long ca
   assert.match(rootLocation, /expires 5m/);
   assert.doesNotMatch(indexLocation, /expires -1/);
   assert.doesNotMatch(rootLocation, /expires -1/);
-  assert.match(nginx, /location ~\* \\\.\(\?:css\|js\)\$ \{[\s\S]*?expires 1y/);
+  assert.match(nginx, /location ~\* \\\.\(\?:css\|js(?:\|mjs)?\)\$ \{[\s\S]*?expires 1y/);
 });
 
 test("deployment ships a branded recovery page for unknown URLs", async () => {
