@@ -476,9 +476,9 @@ dialog.estimate-modal form {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   gap: 4px;
-  align-items: end;
+  align-items: start;
 }
-.chat-layout > .chat-mascot { align-self: end; }
+.chat-layout > .chat-mascot { align-self: start; margin-top: 4px; }
 .chat-body { display: grid; gap: 12px; }
 .bot-bubble {
   max-width: min(36rem, 78%);
