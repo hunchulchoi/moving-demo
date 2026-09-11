@@ -131,24 +131,37 @@ body::before {
   transition: transform 0.35s var(--ease-out), background 0.25s ease, box-shadow 0.25s ease, color 0.2s ease, border-color 0.2s ease;
 }
 .header-cta {
+  --cta-ring-angle: 0deg;
   color: #182b49;
-  background: #ffffff;
-  border: 1px solid rgb(24 43 73 / 0.14);
+  padding: 2px;
+  border: 0;
+  background: conic-gradient(from var(--cta-ring-angle), #f26a4f, #ffb3a2 24%, #182b49 48%, #8da0bc 68%, #f26a4f 100%);
   box-shadow: 0 2px 6px rgb(24 43 73 / 0.04);
-  animation: header-cta-pulse 2.4s var(--ease-out) 1.2s 2;
+  animation: header-cta-pulse 2.4s var(--ease-out) 1.2s 2, header-cta-ring 3.2s linear infinite;
+}
+.header-cta > span {
+  width: 100%;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border-radius: inherit;
+  background: #ffffff;
 }
 .header-cta:hover {
   color: #f26a4f;
-  border-color: #f26a4f;
-  background: #fff9f2;
   transform: translateY(-1px) scale(1.02);
   box-shadow: 0 4px 12px rgb(242 106 79 / 0.15);
 }
+.header-cta:hover > span { background: #fff9f2; }
 .header-cta:active, .button:active { transform: scale(0.98); }
 @keyframes header-cta-pulse {
-  0%, 100% { transform: translateY(0) scale(1); border-color: rgb(24 43 73 / 0.14); box-shadow: 0 2px 6px rgb(24 43 73 / 0.04); }
-  48% { transform: translateY(-2px) scale(1.04); border-color: #f26a4f; box-shadow: 0 8px 18px rgb(242 106 79 / 0.28); }
+  0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 2px 6px rgb(24 43 73 / 0.04); }
+  48% { transform: translateY(-2px) scale(1.04); box-shadow: 0 8px 18px rgb(242 106 79 / 0.28); }
 }
+@property --cta-ring-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes header-cta-ring { to { --cta-ring-angle: 1turn; } }
 
 .hero, .estimate-shell, .section, .proof {
   max-width: 1120px;

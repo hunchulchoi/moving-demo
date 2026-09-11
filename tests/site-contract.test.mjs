@@ -114,9 +114,14 @@ test("mobile conversion links and FAQ summaries retain 44px touch targets", asyn
 });
 
 test("header estimate CTA provides a brief, motion-reduced-friendly attention cue", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 
-  assert.match(css, /\.header-cta \{[^}]*animation: header-cta-pulse 2\.4s var\(--ease-out\) 1\.2s 2;/);
+  assert.match(html, /<a class="header-cta" href="#estimate-flow"><span>견적 시작<\/span><\/a>/);
+  assert.match(css, /\.header-cta \{[^}]*background: conic-gradient\(from var\(--cta-ring-angle\)/);
+  assert.match(css, /animation: header-cta-pulse 2\.4s var\(--ease-out\) 1\.2s 2, header-cta-ring 3\.2s linear infinite;/);
+  assert.match(css, /@property --cta-ring-angle/);
+  assert.match(css, /@keyframes header-cta-ring/);
   assert.match(css, /@keyframes header-cta-pulse/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.header-cta[^}]*animation: none;/);
 });
