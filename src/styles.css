@@ -492,6 +492,8 @@ dialog.estimate-modal form {
   line-height: 1.45;
   box-shadow: 0 8px 18px rgb(24 43 73 / 0.06);
 }
+.intro-bubble { font-size: .92rem; }
+.field-feedback { min-height: 1.2em; color: #c62828; font-size: .82rem; font-weight: 700; }
 .user-bubble {
   max-width: min(36rem, 78%);
   margin: 0;
@@ -1284,24 +1286,93 @@ body.modal-open {
 }
 .legal-doc {
   width: min(760px, calc(100% - 36px));
-  margin: 0 auto;
-  padding: 28px 0 64px;
+  margin: 28px auto 64px;
+  padding: 32px 28px 40px;
   display: grid;
-  gap: 28px;
+  gap: 0;
+  background: #fff;
+  border: 1px solid rgb(24 43 73 / 0.2);
+  border-radius: 20px;
+  box-shadow: 0 10px 28px rgb(24 43 73 / 0.08);
 }
 .legal-head, .legal-doc section { display: grid; gap: 10px; }
+.legal-head, .legal-doc section {
+  padding: 22px 0;
+  border-bottom: 1px solid rgb(24 43 73 / 0.16);
+}
+.legal-head { padding-top: 0; }
 .legal-updated { color: #8a8f9c; font-size: 0.9rem; }
+.legal-kicker {
+  margin: 0;
+  color: #f26a4f;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 .legal-doc h2 {
   margin: 0;
   color: #182b49;
   font-size: 1.15rem;
 }
+.legal-doc h3 {
+  margin: 0 0 6px;
+  color: #182b49;
+  font-size: 1rem;
+}
 .legal-doc p, .legal-doc li { max-width: none; }
-.legal-doc ul {
+.legal-doc ul, .legal-doc ol {
   margin: 0;
   padding-left: 1.2em;
   color: #5f6370;
   line-height: 1.65;
+}
+.legal-doc > section:last-child { border-bottom: 0; padding-bottom: 0; }
+.legal-doc a:not(.button) { color: #d9533d; font-weight: 700; }
+.legal-doc a.button-primary,
+.legal-doc a.button-primary:hover {
+  color: #fff9f2;
+}
+.about-services { display: grid; gap: 12px; }
+.about-services article {
+  padding: 16px 18px;
+  border: 1px solid rgb(24 43 73 / 0.2);
+  border-radius: 14px;
+  background: #fff9f2;
+}
+.about-services p { margin: 0; font-size: 0.95rem; }
+.legal-doc .timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 18px;
+  border: 1px solid rgb(24 43 73 / 0.2);
+  border-radius: 14px;
+  background: #fff9f2;
+}
+.timeline li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 16px;
+  padding: 18px 0;
+  border-top: 1px solid rgb(24 43 73 / 0.14);
+}
+.timeline li:first-child { border-top: 0; }
+.timeline time {
+  color: #f26a4f;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.timeline strong { display: block; margin-bottom: 4px; color: #182b49; }
+.about-cta {
+  margin-top: 22px;
+  color: #fff9f2;
+}
+@media (min-width: 640px) {
+  .about-services { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 700px) {
+  .legal-doc { padding: 24px 18px 32px; border-radius: 16px; }
+  .timeline li { grid-template-columns: 1fr; gap: 6px; }
 }
 .case-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; color: #d7d7e2; font-size: .82rem; }
 .case-tag { color: #ffb3a2; font-weight: 700; }

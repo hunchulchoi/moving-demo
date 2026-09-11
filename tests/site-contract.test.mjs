@@ -258,6 +258,8 @@ test("production build exposes only the real public URL to search crawlers", asy
   assert.match(robots, /Sitemap: https:\/\/ongim\.devfor\.link\/sitemap\.xml/);
   assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/<\/loc>/);
   assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/privacy\.html<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/about\.html<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/terms\.html<\/loc>/);
   assert.doesNotMatch(sitemap, /강남|service|review/i);
 });
 
@@ -349,6 +351,8 @@ test("landing footer and estimate consent expose the privacy policy", async () =
   const consentStep = html.match(/<fieldset data-step="4"[\s\S]*?<\/fieldset>/)?.[0];
 
   assert.ok(footer, "expected a site footer");
+  assert.match(footer, /href="about\.html">회사 소개<\/a>/);
+  assert.match(footer, /href="terms\.html">이용약관<\/a>/);
   assert.match(footer, /href="privacy\.html">개인정보 처리방침<\/a>/);
   assert.ok(consentStep, "expected a contact and consent step");
   assert.match(consentStep, /name="consent"/);
@@ -393,4 +397,62 @@ test("production build versions the privacy policy stylesheet", async () => {
 
   assert.match(output, /href="styles\.css\?v=[a-f0-9]{12}"/);
   assert.doesNotMatch(output, /__ASSET_VERSION__/);
+});
+
+test("about page introduces the service and history without unverified claims", async () => {
+  const html = await readFile(new URL("../src/about.html", import.meta.url), "utf8");
+
+  assert.match(html, /<title>회사 소개 \| 옮김<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/ongim\.devfor\.link\/about\.html"/);
+  assert.match(html, /property="og:url" content="https:\/\/ongim\.devfor\.link\/about\.html"/);
+  assert.match(html, /<h1[^>]*>회사 소개<\/h1>/);
+  for (const heading of ["하는 일", "연혁", "운영 원칙"]) {
+    assert.match(html, new RegExp(heading));
+  }
+  assert.match(html, /원룸·소형 이사/);
+  assert.match(html, /가정 이사/);
+  assert.match(html, /보관 이사/);
+  assert.match(html, /소형 사무실 이사/);
+  assert.match(html, /입주청소/);
+  assert.match(html, /데모/);
+  assert.doesNotMatch(html, /사업자등록/);
+  assert.doesNotMatch(html, /보험금|보장액/);
+  assert.match(html, /href="about\.html" aria-current="page">회사 소개<\/a>/);
+  assert.match(html, /href="terms\.html">이용약관<\/a>/);
+  assert.match(html, /href="\/#estimate-flow"/);
+});
+
+test("terms page publishes service rules separately from the privacy policy", async () => {
+  const html = await readFile(new URL("../src/terms.html", import.meta.url), "utf8");
+
+  assert.match(html, /<title>이용약관 \| 옮김<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/ongim\.devfor\.link\/terms\.html"/);
+  assert.match(html, /property="og:url" content="https:\/\/ongim\.devfor\.link\/terms\.html"/);
+  assert.match(html, /<h1[^>]*>이용약관<\/h1>/);
+  for (const heading of ["목적", "서비스 내용", "견적·상담", "책임의 한계", "준거법"]) {
+    assert.match(html, new RegExp(heading));
+  }
+  assert.match(html, /privacy\.html/);
+  assert.doesNotMatch(html, /사업자등록/);
+  assert.match(html, /href="terms\.html" aria-current="page">이용약관<\/a>/);
+  assert.match(html, /href="privacy\.html">개인정보 처리방침<\/a>/);
+});
+
+test("deployment caches about and terms HTML briefly", async () => {
+  const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
+
+  for (const path of ["about", "terms"]) {
+    const location = nginx.match(new RegExp(`location = \\/${path}\\.html \\{([\\s\\S]*?)\\n  \\}`))?.[1];
+    assert.ok(location, `expected a dedicated /${path}.html cache policy`);
+    assert.match(location, /expires 5m/);
+    assert.doesNotMatch(location, /expires -1/);
+  }
+});
+
+test("production build versions about and terms stylesheets", async () => {
+  for (const file of ["about.html", "terms.html"]) {
+    const output = await readFile(new URL(`../dist/${file}`, import.meta.url), "utf8");
+    assert.match(output, /href="styles\.css\?v=[a-f0-9]{12}"/);
+    assert.doesNotMatch(output, /__ASSET_VERSION__/);
+  }
 });
