@@ -249,3 +249,14 @@ test("address step offers Kakao postcode search with a keyboard-safe in-page cho
   assert.match(app, /destinationDetail/);
   assert.match(nginx, /https:\/\/t1\.kakaocdn\.net/);
 });
+
+test("SweetAlert2 is loaded only after an interaction and keeps a native confirmation fallback", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.doesNotMatch(html, /sweetalert2\.all\.min\.js/);
+  assert.match(app, /const SWEETALERT_SCRIPT_URL = "vendor\/sweetalert2\.all\.min\.js"/);
+  assert.match(app, /const loadSweetAlert = \(\) =>/);
+  assert.match(app, /await loadSweetAlert\(\)/);
+  assert.match(app, /window\.confirm/);
+});

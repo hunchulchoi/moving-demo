@@ -26,6 +26,8 @@ let activeAddressTarget = null;
 let datePromptAnswered = false;
 const POSTCODE_SCRIPT_URL = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
 let postcodeScriptPromise = null;
+const SWEETALERT_SCRIPT_URL = "vendor/sweetalert2.all.min.js";
+let sweetAlertScriptPromise = null;
 
 const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -248,7 +250,7 @@ const applyChoice = (button) => {
   return "";
 };
 
-const swalToast = window.Swal?.mixin({
+const createSwalToast = () => window.Swal?.mixin({
   toast: true,
   position: "bottom-end",
   showConfirmButton: false,
@@ -258,13 +260,36 @@ const swalToast = window.Swal?.mixin({
 });
 
 const toast = (message, variant = "info") => {
-  if (!swalToast || !message) return;
+  if (!message) return;
   const icon = variant === "error" ? "error" : variant === "success" ? "success" : "info";
-  swalToast.fire({ icon, title: message });
+  loadSweetAlert().then(() => createSwalToast()?.fire({ icon, title: message })).catch(() => {});
+};
+
+const loadSweetAlert = () => {
+  if (window.Swal) return Promise.resolve();
+  if (sweetAlertScriptPromise) return sweetAlertScriptPromise;
+
+  sweetAlertScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = SWEETALERT_SCRIPT_URL;
+    script.async = true;
+    script.onload = () => window.Swal ? resolve() : reject(new Error("sweetalert_unavailable"));
+    script.onerror = () => reject(new Error("sweetalert_load_failed"));
+    document.head.append(script);
+  }).catch((err) => {
+    sweetAlertScriptPromise = null;
+    throw err;
+  });
+
+  return sweetAlertScriptPromise;
 };
 
 const openAlertDialog = async ({ title, description, confirmLabel = "확인", cancelLabel = "취소" } = {}) => {
-  if (!window.Swal) return false;
+  try {
+    await loadSweetAlert();
+  } catch {
+    return window.confirm(`${title}\n\n${description}`);
+  }
   const result = await window.Swal.fire({
     title,
     text: description,
