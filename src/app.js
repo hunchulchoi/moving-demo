@@ -285,7 +285,7 @@ const openAlertDialog = async ({ title, description, confirmLabel = "확인", ca
   try {
     await loadSweetAlert();
   } catch {
-    return window.confirm(`${title}\n\n${description}`);
+    return undefined;
   }
   const result = await window.Swal.fire({
     title,
@@ -368,14 +368,20 @@ const restoreDraft = (draft) => {
   datePromptAnswered = dateUnknown.checked || Boolean(dateInput.value);
 };
 
-const promptToRestoreDraft = () => {
+const promptToRestoreDraft = async () => {
   const draft = readDraft();
   if (!draft) return false;
   if (!hasDraftConditions(draft)) {
     clearDraft();
     return false;
   }
-  const shouldRestore = window.confirm("작성 중인 견적이 있습니다. 지금 이어서 작성하시겠습니까?");
+  const shouldRestore = await openAlertDialog({
+    title: "작성 중인 견적이 있습니다",
+    description: "저장한 이사 조건부터 이어서 작성할 수 있습니다.",
+    confirmLabel: "이어서 작성하기",
+    cancelLabel: "삭제하기",
+  });
+  if (shouldRestore === undefined) return false;
   if (!shouldRestore) {
     clearDraft();
     return false;
@@ -745,8 +751,9 @@ window.addEventListener("hashchange", () => {
 });
 
 render();
-const draftRestored = promptToRestoreDraft();
-if (!draftRestored && location.hash === "#estimate-flow") openEstimate();
+promptToRestoreDraft().then((draftRestored) => {
+  if (!draftRestored && location.hash === "#estimate-flow") openEstimate();
+});
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const header = document.querySelector(".site-header");

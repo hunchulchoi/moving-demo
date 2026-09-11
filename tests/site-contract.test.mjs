@@ -199,8 +199,10 @@ test("estimate flow allows an undecided moving date without bypassing other cond
 test("estimate flow asks before restoring locally saved non-contact conditions", async () => {
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
 
-  assert.match(app, /const promptToRestoreDraft = \(\) =>/);
-  assert.match(app, /window\.confirm\("작성 중인 견적이 있습니다\. 지금 이어서 작성하시겠습니까\?"\)/);
+  assert.match(app, /const promptToRestoreDraft = async \(\) =>/);
+  assert.match(app, /await openAlertDialog\(\{[\s\S]*?title: "작성 중인 견적이 있습니다"/);
+  assert.match(app, /confirmLabel: "이어서 작성하기"/);
+  assert.match(app, /cancelLabel: "삭제하기"/);
   assert.match(app, /if \(!shouldRestore\) \{\s*clearDraft\(\)/);
   assert.match(app, /restoreDraft\(draft\);\s*render\(\);\s*openEstimate\(\)/);
   assert.match(app, /draft\.currentStep = current/);
@@ -208,6 +210,7 @@ test("estimate flow asks before restoring locally saved non-contact conditions",
   assert.match(app, /localStorage/);
   assert.match(app, /moveType/);
   assert.match(app, /moveDate/);
+  assert.doesNotMatch(app, /window\.confirm/);
   assert.doesNotMatch(app, /sessionStorage[\s\S]{0,500}phone/);
 });
 
@@ -272,7 +275,7 @@ test("address step offers Kakao postcode search with a keyboard-safe in-page cho
   assert.match(nginx, /https:\/\/t1\.kakaocdn\.net/);
 });
 
-test("SweetAlert2 is loaded only after an interaction and keeps a native confirmation fallback", async () => {
+test("SweetAlert2 is loaded only after an interaction without using native confirmation dialogs", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
 
@@ -280,7 +283,8 @@ test("SweetAlert2 is loaded only after an interaction and keeps a native confirm
   assert.match(app, /const SWEETALERT_SCRIPT_URL = "vendor\/sweetalert2\.all\.min\.js"/);
   assert.match(app, /const loadSweetAlert = \(\) =>/);
   assert.match(app, /await loadSweetAlert\(\)/);
-  assert.match(app, /window\.confirm/);
+  assert.match(app, /return undefined/);
+  assert.doesNotMatch(app, /window\.confirm/);
 });
 
 test("modal and sticky navigation backdrops avoid expensive blur compositing", async () => {
