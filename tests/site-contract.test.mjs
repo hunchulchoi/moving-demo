@@ -257,6 +257,7 @@ test("production build exposes only the real public URL to search crawlers", asy
 
   assert.match(robots, /Sitemap: https:\/\/ongim\.devfor\.link\/sitemap\.xml/);
   assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/privacy\.html<\/loc>/);
   assert.doesNotMatch(sitemap, /강남|service|review/i);
 });
 
@@ -340,4 +341,56 @@ test("hero mascot selects an appropriately sized source and defers chat-only ima
   assert.match(app, /mascot\.loading = "lazy"/);
   assert.ok(mobileMascot.size < 32 * 1024, `expected mobile mascot <32 KiB, received ${mobileMascot.size} bytes`);
   assert.ok(chatMascot.size < 24 * 1024, `expected chat mascot <24 KiB, received ${chatMascot.size} bytes`);
+});
+
+test("landing footer and estimate consent expose the privacy policy", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const footer = html.match(/<footer class="site-footer"[\s\S]*?<\/footer>/)?.[0];
+  const consentStep = html.match(/<fieldset data-step="4"[\s\S]*?<\/fieldset>/)?.[0];
+
+  assert.ok(footer, "expected a site footer");
+  assert.match(footer, /href="privacy\.html">개인정보 처리방침<\/a>/);
+  assert.ok(consentStep, "expected a contact and consent step");
+  assert.match(consentStep, /name="consent"/);
+  assert.match(consentStep, /href="privacy\.html"[^>]*>개인정보 처리방침<\/a>/);
+  assert.doesNotMatch(consentStep, /<label class="check">[\s\S]*href="privacy\.html"[\s\S]*<\/label>/);
+});
+
+test("privacy policy page publishes collection rules and share metadata", async () => {
+  const html = await readFile(new URL("../src/privacy.html", import.meta.url), "utf8");
+
+  assert.match(html, /<title>개인정보 처리방침 \| 옮김<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/ongim\.devfor\.link\/privacy\.html"/);
+  assert.match(html, /property="og:title"/);
+  assert.match(html, /property="og:description"/);
+  assert.match(html, /property="og:url" content="https:\/\/ongim\.devfor\.link\/privacy\.html"/);
+  assert.match(html, /<h1[^>]*>개인정보 처리방침<\/h1>/);
+  for (const heading of ["처리 목적", "처리하는 개인정보", "보유 기간", "제3자 제공", "정보주체의 권리"]) {
+    assert.match(html, new RegExp(heading));
+  }
+  assert.match(html, /<footer class="site-footer"/);
+  assert.match(html, /href="\/"|href="index\.html"/);
+});
+
+test("privacy policy links keep 44px touch targets", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(css, /\.site-footer a \{[^}]*min-height: 44px/);
+  assert.match(css, /\.consent-policy \{[^}]*min-height: 44px/);
+});
+
+test("deployment caches the privacy policy HTML briefly", async () => {
+  const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
+  const privacyLocation = nginx.match(/location = \/privacy\.html \{([\s\S]*?)\n  \}/)?.[1];
+
+  assert.ok(privacyLocation, "expected a dedicated /privacy.html cache policy");
+  assert.match(privacyLocation, /expires 5m/);
+  assert.doesNotMatch(privacyLocation, /expires -1/);
+});
+
+test("production build versions the privacy policy stylesheet", async () => {
+  const output = await readFile(new URL("../dist/privacy.html", import.meta.url), "utf8");
+
+  assert.match(output, /href="styles\.css\?v=[a-f0-9]{12}"/);
+  assert.doesNotMatch(output, /__ASSET_VERSION__/);
 });

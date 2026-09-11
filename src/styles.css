@@ -578,6 +578,17 @@ dialog.estimate-modal form {
 }
 .estimate-shell .check { display: flex; align-items: center; font-size: .9rem; }
 .estimate-shell .check input { min-height: 20px; width: 20px; }
+.consent-row { display: grid; gap: 4px; justify-items: start; }
+.consent-policy {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: #d9533d;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.consent-policy:hover { color: #f26a4f; }
 .address-guidance { margin: -8px 0 4px; font-size: .95rem; }
 .date-input-wrap { display: grid; gap: 8px; }
 .date-picker-box {
@@ -682,6 +693,10 @@ dialog.estimate-modal form {
   min-width: 80px;
   flex: 0 0 auto;
 }
+.chat-body > .address-group {
+  width: min(100%, 32rem);
+  margin-left: 12px;
+}
 .address-group { display: grid; gap: 8px; }
 .address-input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .address-input-row button, .postcode-dialog-header button {
@@ -693,10 +708,6 @@ dialog.estimate-modal form {
   background: #fff9f2;
   font: inherit;
   font-weight: 800;
-.chat-body > .address-group {
-  width: min(100%, 32rem);
-  margin-left: 12px;
-}
   transition: background 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-out);
 }
 .address-input-row button:hover, .postcode-dialog-header button:hover {
@@ -1232,6 +1243,66 @@ body.modal-open {
 .case-service { width: fit-content; padding: 5px 9px; border: 1px solid rgb(255 249 242 / .28); border-radius: 999px; color: #fff9f2; font-size: .8rem; font-weight: 700; }
 .case-grid .case-card h3 { margin: 0; font-size: 1.25rem; line-height: 1.35; letter-spacing: -.025em; }
 .case-grid .case-detail { margin: 0; color: #d7d7e2; font-size: .94rem; line-height: 1.65; }
+.site-footer {
+  background: #182b49;
+  color: #fff9f2;
+}
+.footer-inner {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 28px 18px calc(28px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 10px;
+}
+.footer-brand {
+  margin: 0;
+  color: #fff9f2;
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+}
+.footer-nav { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.site-footer a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  color: #ffb3a2;
+  font-weight: 700;
+  text-decoration: none;
+}
+.site-footer a:hover, .site-footer a[aria-current="page"] { color: #f26a4f; }
+.footer-note {
+  margin: 0;
+  max-width: none;
+  color: #b9c5d6;
+  font-size: 0.9rem;
+}
+.legal-page .page-title {
+  font-size: clamp(2rem, 6vw, 3.2rem);
+  line-height: 1.15;
+}
+.legal-doc {
+  width: min(760px, calc(100% - 36px));
+  margin: 0 auto;
+  padding: 28px 0 64px;
+  display: grid;
+  gap: 28px;
+}
+.legal-head, .legal-doc section { display: grid; gap: 10px; }
+.legal-updated { color: #8a8f9c; font-size: 0.9rem; }
+.legal-doc h2 {
+  margin: 0;
+  color: #182b49;
+  font-size: 1.15rem;
+}
+.legal-doc p, .legal-doc li { max-width: none; }
+.legal-doc ul {
+  margin: 0;
+  padding-left: 1.2em;
+  color: #5f6370;
+  line-height: 1.65;
+}
 .case-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; color: #d7d7e2; font-size: .82rem; }
 .case-tag { color: #ffb3a2; font-weight: 700; }
 .case-demo { color: #b9c5d6; }
