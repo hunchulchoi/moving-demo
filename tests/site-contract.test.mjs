@@ -113,6 +113,14 @@ test("mobile conversion links and FAQ summaries retain 44px touch targets", asyn
   assert.match(css, /\.faq summary \{[^}]*min-height: 44px/);
 });
 
+test("header estimate CTA provides a brief, motion-reduced-friendly attention cue", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(css, /\.header-cta \{[^}]*animation: header-cta-pulse 2\.4s var\(--ease-out\) 1\.2s 2;/);
+  assert.match(css, /@keyframes header-cta-pulse/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.header-cta[^}]*animation: none;/);
+});
+
 test("landing explains the moving decision before asking for contact details", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
 

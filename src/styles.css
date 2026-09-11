@@ -135,6 +135,7 @@ body::before {
   background: #ffffff;
   border: 1px solid rgb(24 43 73 / 0.14);
   box-shadow: 0 2px 6px rgb(24 43 73 / 0.04);
+  animation: header-cta-pulse 2.4s var(--ease-out) 1.2s 2;
 }
 .header-cta:hover {
   color: #f26a4f;
@@ -144,6 +145,10 @@ body::before {
   box-shadow: 0 4px 12px rgb(242 106 79 / 0.15);
 }
 .header-cta:active, .button:active { transform: scale(0.98); }
+@keyframes header-cta-pulse {
+  0%, 100% { transform: translateY(0) scale(1); border-color: rgb(24 43 73 / 0.14); box-shadow: 0 2px 6px rgb(24 43 73 / 0.04); }
+  48% { transform: translateY(-2px) scale(1.04); border-color: #f26a4f; box-shadow: 0 8px 18px rgb(242 106 79 / 0.28); }
+}
 
 .hero, .estimate-shell, .section, .proof {
   max-width: 1120px;
@@ -1137,7 +1142,7 @@ body.modal-open {
     transform: none;
     transition: none;
   }
-  .hero-mascot, .hero-copy.reveal-left.is-visible .button-primary,
+  .header-cta, .hero-mascot, .hero-copy.reveal-left.is-visible .button-primary,
   .chat-row-bot, .chat-row-user { animation: none; }
   .js-ready .hero-word,
   .js-ready .hero-lead {
