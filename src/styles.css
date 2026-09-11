@@ -474,12 +474,11 @@ dialog.estimate-modal form {
 }
 .chat-layout {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
-  align-items: start;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
 }
-.chat-layout > .chat-mascot,
-.chat-body > .bot-bubble { display: none; }
+.chat-layout > .chat-mascot { align-self: end; }
 .chat-body { display: grid; gap: 12px; }
 .bot-bubble {
   max-width: min(36rem, 78%);
