@@ -260,3 +260,10 @@ test("SweetAlert2 is loaded only after an interaction and keeps a native confirm
   assert.match(app, /await loadSweetAlert\(\)/);
   assert.match(app, /window\.confirm/);
 });
+
+test("modal and sticky navigation backdrops avoid expensive blur compositing", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.doesNotMatch(css, /backdrop-filter/);
+  assert.match(css, /\.estimate-modal::backdrop \{[^}]*background: rgb\(24 43 73 \/ 0\.5\)/);
+});

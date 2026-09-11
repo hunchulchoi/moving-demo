@@ -77,8 +77,7 @@ body::before {
   width: min(1120px, 100%);
   margin: 0 auto;
   padding: 10px 18px;
-  backdrop-filter: blur(14px);
-  background: rgb(255 249 242 / 0.82);
+  background: #fff9f2;
   border-bottom: 1px solid transparent;
   transition: border-color 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out);
 }
@@ -274,7 +273,6 @@ dialog.estimate-modal:not([open]) { display: none !important; }
 dialog.estimate-modal[open] { display: flex; flex-direction: column; }
 dialog.estimate-modal::backdrop {
   background: rgb(24 43 73 / 0.5);
-  backdrop-filter: blur(4px);
 }
 dialog.estimate-modal form {
   max-width: none;
@@ -815,7 +813,6 @@ body.modal-open {
 }
 #postcode-dialog::backdrop {
   background: rgb(24 43 73 / .6);
-  backdrop-filter: blur(2px);
 }
 .postcode-dialog-header {
   flex: 0 0 auto;
