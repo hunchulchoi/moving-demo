@@ -282,3 +282,19 @@ test("hero mascot stays within the initial-page image budget", async () => {
 
   assert.ok(mascot.size <= 90 * 1024, `expected mascot ≤90 KiB, received ${mascot.size} bytes`);
 });
+
+test("hero mascot selects an appropriately sized source and defers chat-only imagery", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const mobileMascot = await stat(new URL("../public/mascot-ongim-560.webp", import.meta.url));
+  const chatMascot = await stat(new URL("../public/mascot-ongim-420.webp", import.meta.url));
+
+  assert.match(html, /class="hero-mascot reveal-scale"[^>]*srcset="mascot-ongim-420\.webp 420w, mascot-ongim-560\.webp 560w, mascot-ongim\.webp 840w"/);
+  assert.match(html, /class="hero-mascot reveal-scale"[^>]*sizes="\(max-width: 700px\) 70vw, 420px"/);
+  assert.match(html, /class="hero-mascot reveal-scale"[^>]*width="840"[^>]*height="868"/);
+  assert.match(html, /class="chat-mascot" src="mascot-ongim-420\.webp"[^>]*loading="lazy"/);
+  assert.match(app, /mascot\.src = "mascot-ongim-420\.webp"/);
+  assert.match(app, /mascot\.loading = "lazy"/);
+  assert.ok(mobileMascot.size < 32 * 1024, `expected mobile mascot <32 KiB, received ${mobileMascot.size} bytes`);
+  assert.ok(chatMascot.size < 24 * 1024, `expected chat mascot <24 KiB, received ${chatMascot.size} bytes`);
+});

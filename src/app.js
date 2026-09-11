@@ -124,7 +124,11 @@ const appendChat = (role, text) => {
   } else {
     const mascot = document.createElement("img");
     mascot.className = "chat-mascot";
-    mascot.src = "mascot-ongim.webp";
+    mascot.src = "mascot-ongim-420.webp";
+    mascot.width = 420;
+    mascot.height = 434;
+    mascot.loading = "lazy";
+    mascot.decoding = "async";
     mascot.alt = "";
     const bubble = document.createElement("p");
     bubble.className = "bot-bubble";
