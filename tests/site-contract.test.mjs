@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, readFile } from "node:fs/promises";
+import { access, readFile, stat } from "node:fs/promises";
 import test from "node:test";
 
 test("public landing includes share metadata and the estimate landmark", async () => {
@@ -275,4 +275,10 @@ test("hero mascot does not keep animating after the page becomes idle", async ()
   assert.ok(mascotRule, "expected a hero mascot rule");
   assert.doesNotMatch(mascotRule, /animation:/);
   assert.doesNotMatch(css, /mascot-float/);
+});
+
+test("hero mascot stays within the initial-page image budget", async () => {
+  const mascot = await stat(new URL("../public/mascot-ongim.webp", import.meta.url));
+
+  assert.ok(mascot.size <= 90 * 1024, `expected mascot ≤90 KiB, received ${mascot.size} bytes`);
 });
