@@ -48,6 +48,20 @@ test("container build includes build-script inputs", async () => {
   assert.match(nginx, /expires -1/);
 });
 
+test("landing HTML is briefly cacheable while hashed assets retain their long cache lifetime", async () => {
+  const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
+  const indexLocation = nginx.match(/location = \/index\.html \{([\s\S]*?)\n  \}/)?.[1];
+  const rootLocation = nginx.match(/location = \/ \{([\s\S]*?)\n  \}/)?.[1];
+
+  assert.ok(indexLocation, "expected a dedicated /index.html cache policy");
+  assert.ok(rootLocation, "expected a dedicated / cache policy");
+  assert.match(indexLocation, /expires 5m/);
+  assert.match(rootLocation, /expires 5m/);
+  assert.doesNotMatch(indexLocation, /expires -1/);
+  assert.doesNotMatch(rootLocation, /expires -1/);
+  assert.match(nginx, /location ~\* \\\.\(\?:css\|js\)\$ \{[\s\S]*?expires 1y/);
+});
+
 test("deployment ships a branded recovery page for unknown URLs", async () => {
   const page = await readFile(new URL("../public/404.html", import.meta.url), "utf8");
 
