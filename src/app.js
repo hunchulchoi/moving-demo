@@ -140,29 +140,32 @@ const appendChat = (role, text) => {
 
 const buildChatMessages = () => {
   const items = [];
-  if (form.elements.moveType.value) items.push({ role: "user", text: form.elements.moveType.value });
-  if (form.elements.moveSize.value) items.push({ role: "user", text: form.elements.moveSize.value });
+  if (current >= 1 && form.elements.moveType.value) {
+    items.push({ role: "bot", text: "어떤 이사를 준비하세요?" });
+    items.push({ role: "user", text: form.elements.moveType.value });
+  }
+  if (current >= 1 && form.elements.moveSize.value) {
+    items.push({ role: "bot", text: "짐은 어느 정도예요?" });
+    items.push({ role: "user", text: form.elements.moveSize.value });
+  }
   const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ");
   const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ");
-  if (current >= 2 && originText && destText) items.push({ role: "user", text: `${originText}에서 ${destText}` });
-  if (current >= 3 && dateUnknown.checked) items.push({ role: "user", text: "아직 미정이에요" });
-  else if (current >= 3 && dateInput.value) items.push({ role: "user", text: formatDateWithDay(dateInput.value) });
+  if (current >= 2 && originText && destText) {
+    items.push({ role: "bot", text: "출발지와 도착지를 알려주세요. 주소 검색으로 고르면 됩니다." });
+    items.push({ role: "user", text: `${originText}에서 ${destText}` });
+  }
+  if (current >= 3 && dateUnknown.checked) {
+    items.push({ role: "bot", text: "이사는 언제로 보고 계세요?" });
+    items.push({ role: "user", text: "아직 미정이에요" });
+  } else if (current >= 3 && dateInput.value) {
+    items.push({ role: "bot", text: "이사는 언제로 보고 계세요?" });
+    items.push({ role: "user", text: formatDateWithDay(dateInput.value) });
+  }
   if (current >= 4 && form.elements.name.value) {
+    items.push({ role: "bot", text: "상담을 위해 이름과 연락처만 남겨주세요." });
     items.push({ role: "user", text: `${form.elements.name.value} 님, 연락처를 남겼어요.` });
   }
   return items;
-};
-
-const currentUserReply = () => {
-  if (current === 1) {
-    const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ");
-    const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ");
-    return originText && destText ? `${originText}에서 ${destText}` : "";
-  }
-  if (current === 2 && dateUnknown.checked) return "아직 미정이에요";
-  if (current === 2 && dateInput.value) return formatDateWithDay(dateInput.value);
-  if (current === 3 && form.elements.name.value) return `${form.elements.name.value} 님, 연락처를 남겼어요.`;
-  return "";
 };
 
 const syncChatThread = () => {
@@ -185,13 +188,7 @@ const scrollLatestPrompt = () => {
   });
 };
 
-const advanceStep = (previewUserText) => {
-  if (previewUserText) {
-    appendChat("user", previewUserText);
-    if (estimateDialog?.open) {
-      chatThread.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "auto" });
-    }
-  }
+const advanceStep = () => {
   transitionLocked = true;
   current += 1;
   saveDraft();
@@ -707,7 +704,7 @@ form.addEventListener("click", async (event) => {
     clearDraft();
   }
 
-  advanceStep(currentUserReply());
+  advanceStep();
 });
 
 postcodeDialog.addEventListener("click", (event) => {

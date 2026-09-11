@@ -175,13 +175,14 @@ test("estimate step transitions move keyboard focus to the new step", async () =
 
 test("estimate step transitions do not delay the next input or animate the modal scroll", async () => {
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
-  const advanceStep = app.match(/const advanceStep = \(previewUserText\) => \{([\s\S]*?)\n\};\n\nconst syncChoiceButtons/)?.[1];
+  const advanceStep = app.match(/const advanceStep = \(\) => \{([\s\S]*?)\n\};\n\nconst syncChoiceButtons/)?.[1];
   const scrollLatestPrompt = app.match(/const scrollLatestPrompt = \(\) => \{([\s\S]*?)\n\};\n\nconst advanceStep/)?.[1];
 
   assert.ok(advanceStep, "expected an estimate step transition function");
   assert.match(advanceStep, /current \+= 1/);
   assert.match(advanceStep, /render\(\{ focusStep: true \}\)/);
   assert.doesNotMatch(advanceStep, /setTimeout/);
+  assert.doesNotMatch(advanceStep, /appendChat/);
   assert.doesNotMatch(advanceStep, /behavior:\s*"smooth"/);
   assert.ok(scrollLatestPrompt, "expected a modal prompt scrolling function");
   assert.match(scrollLatestPrompt, /behavior:\s*"instant"/);
@@ -189,15 +190,16 @@ test("estimate step transitions do not delay the next input or animate the modal
   assert.doesNotMatch(app, /detailInput\.scrollIntoView\([^)]*behavior:\s*"smooth"/);
 });
 
-test("estimate chat history keeps prior user answers without repeating the current bot prompt", async () => {
+test("estimate chat history keeps completed mascot questions without repeating the current bot prompt", async () => {
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
-  const messages = app.match(/const buildChatMessages = \(\) => \{([\s\S]*?)\n\};\n\nconst currentUserReply/)?.[1];
+  const messages = app.match(/const buildChatMessages = \(\) => \{([\s\S]*?)\n\};\n\nconst syncChatThread/)?.[1];
 
   assert.ok(messages, "expected a chat history builder");
-  assert.match(messages, /moveType\.value\) items\.push\(\{ role: "user"/);
-  assert.match(messages, /moveSize\.value\) items\.push\(\{ role: "user"/);
-  assert.doesNotMatch(messages, /role: "bot"/);
-  assert.doesNotMatch(messages, /짐은 어느 정도예요\?/);
+  assert.match(messages, /current >= 1 && form\.elements\.moveType\.value/);
+  assert.match(messages, /role: "bot", text: "어떤 이사를 준비하세요\?"/);
+  assert.match(messages, /role: "bot", text: "짐은 어느 정도예요\?"/);
+  assert.match(messages, /role: "bot", text: "출발지와 도착지를 알려주세요\. 주소 검색으로 고르면 됩니다\."/);
+  assert.doesNotMatch(messages, /current === 0[\s\S]*?role: "bot"/);
 });
 
 test("estimate flow allows an undecided moving date without bypassing other conditions", async () => {
