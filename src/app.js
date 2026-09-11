@@ -191,16 +191,13 @@ const advanceStep = (previewUserText) => {
   if (previewUserText) {
     appendChat("user", previewUserText);
     if (estimateDialog?.open) {
-      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-      chatThread.lastElementChild?.scrollIntoView({ block: "end", behavior });
+      chatThread.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "auto" });
     }
   }
   transitionLocked = true;
-  window.setTimeout(() => {
-    current += 1;
-    render({ focusStep: true });
-    transitionLocked = false;
-  }, 280);
+  current += 1;
+  render({ focusStep: true });
+  transitionLocked = false;
 };
 
 const syncChoiceButtons = () => {

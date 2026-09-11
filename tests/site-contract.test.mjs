@@ -160,6 +160,17 @@ test("estimate step transitions move keyboard focus to the new step", async () =
   assert.match(app, /render\(\{ focusStep: true \}\)/);
 });
 
+test("estimate step transitions do not delay the next input or animate the modal scroll", async () => {
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const advanceStep = app.match(/const advanceStep = \(previewUserText\) => \{([\s\S]*?)\n\};\n\nconst syncChoiceButtons/)?.[1];
+
+  assert.ok(advanceStep, "expected an estimate step transition function");
+  assert.match(advanceStep, /current \+= 1/);
+  assert.match(advanceStep, /render\(\{ focusStep: true \}\)/);
+  assert.doesNotMatch(advanceStep, /setTimeout/);
+  assert.doesNotMatch(advanceStep, /behavior:\s*"smooth"/);
+});
+
 test("estimate flow allows an undecided moving date without bypassing other conditions", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
