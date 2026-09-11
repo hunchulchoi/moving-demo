@@ -187,9 +187,8 @@ const scrollLatestPrompt = () => {
   const target = bots?.[bots.length - 1] || steps[current];
   if (!target) return;
   target.style.scrollMarginTop = "8px";
-  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   window.requestAnimationFrame(() => {
-    target.scrollIntoView({ block: "start", behavior });
+    target.scrollIntoView({ block: "start", behavior: "instant" });
   });
 };
 
@@ -557,7 +556,7 @@ const openPostcode = async (targetName) => {
         const detailInput = form.elements[`${activeAddressTarget}Detail`];
         if (detailInput) {
           detailInput.focus({ preventScroll: true });
-          detailInput.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          detailInput.scrollIntoView({ block: "nearest", behavior: "instant" });
         }
       }, 0);
       setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.", "success");
