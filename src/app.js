@@ -139,23 +139,16 @@ const appendChat = (role, text) => {
 };
 
 const buildChatMessages = () => {
-  const items = [{ role: "bot", text: "어떤 이사를 준비하세요?" }];
-  if (form.elements.moveType.value) {
-    items.push({ role: "user", text: form.elements.moveType.value });
-    items.push({ role: "bot", text: "짐은 어느 정도예요?" });
-  }
+  const items = [];
+  if (form.elements.moveType.value) items.push({ role: "user", text: form.elements.moveType.value });
   if (form.elements.moveSize.value) items.push({ role: "user", text: form.elements.moveSize.value });
-  if (current >= 1) items.push({ role: "bot", text: "출발지와 도착지를 알려주세요. 주소 검색으로 고르면 됩니다." });
   const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ");
   const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ");
   if (current >= 2 && originText && destText) items.push({ role: "user", text: `${originText}에서 ${destText}` });
-  if (current >= 2) items.push({ role: "bot", text: "이사는 언제로 보고 계세요?" });
   if (current >= 3 && dateUnknown.checked) items.push({ role: "user", text: "아직 미정이에요" });
   else if (current >= 3 && dateInput.value) items.push({ role: "user", text: formatDateWithDay(dateInput.value) });
-  if (current >= 3) items.push({ role: "bot", text: "상담을 위해 이름과 연락처만 남겨주세요." });
   if (current >= 4 && form.elements.name.value) {
     items.push({ role: "user", text: `${form.elements.name.value} 님, 연락처를 남겼어요.` });
-    items.push({ role: "bot", text: "견적 신청이 정상 접수되었습니다! 담당 매니저가 조건을 확인한 뒤 빠르게 연락드릴게요." });
   }
   return items;
 };

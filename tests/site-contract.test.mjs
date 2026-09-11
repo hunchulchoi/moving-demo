@@ -176,6 +176,17 @@ test("estimate step transitions do not delay the next input or animate the modal
   assert.doesNotMatch(app, /detailInput\.scrollIntoView\([^)]*behavior:\s*"smooth"/);
 });
 
+test("estimate chat history keeps prior user answers without repeating the current bot prompt", async () => {
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const messages = app.match(/const buildChatMessages = \(\) => \{([\s\S]*?)\n\};\n\nconst currentUserReply/)?.[1];
+
+  assert.ok(messages, "expected a chat history builder");
+  assert.match(messages, /moveType\.value\) items\.push\(\{ role: "user"/);
+  assert.match(messages, /moveSize\.value\) items\.push\(\{ role: "user"/);
+  assert.doesNotMatch(messages, /role: "bot"/);
+  assert.doesNotMatch(messages, /짐은 어느 정도예요\?/);
+});
+
 test("estimate flow allows an undecided moving date without bypassing other conditions", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
