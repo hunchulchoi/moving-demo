@@ -267,3 +267,12 @@ test("modal and sticky navigation backdrops avoid expensive blur compositing", a
   assert.doesNotMatch(css, /backdrop-filter/);
   assert.match(css, /\.estimate-modal::backdrop \{[^}]*background: rgb\(24 43 73 \/ 0\.5\)/);
 });
+
+test("hero mascot does not keep animating after the page becomes idle", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+  const mascotRule = css.match(/\.hero-mascot \{([\s\S]*?)\n\}/)?.[1];
+
+  assert.ok(mascotRule, "expected a hero mascot rule");
+  assert.doesNotMatch(mascotRule, /animation:/);
+  assert.doesNotMatch(css, /mascot-float/);
+});

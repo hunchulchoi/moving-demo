@@ -207,11 +207,6 @@ body::before {
   width: min(100%, 420px);
   justify-self: end;
   filter: drop-shadow(0 20px 24px rgb(24 43 73 / .18));
-  animation: mascot-float 5.5s ease-in-out infinite;
-}
-@keyframes mascot-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
 }
 
 h1, h2, h3 { text-wrap: balance; }
