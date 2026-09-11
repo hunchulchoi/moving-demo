@@ -457,8 +457,8 @@ dialog.estimate-modal form {
 }
 .chat-row-bot {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 4px;
   align-items: flex-end;
   justify-items: start;
 }
@@ -467,15 +467,15 @@ dialog.estimate-modal form {
   justify-content: flex-end;
 }
 .chat-mascot {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
   filter: drop-shadow(0 8px 12px rgb(24 43 73 / 0.16));
 }
 .chat-layout {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 4px;
   align-items: end;
 }
 .chat-layout > .chat-mascot { align-self: end; }
@@ -514,6 +514,8 @@ dialog.estimate-modal form {
   padding: 4px 8px 2px;
   counter-reset: choice;
 }
+.chat-body > .choice-row,
+.chat-follow > .choice-row { margin-left: auto; margin-right: 0; }
 .choice-row button {
   display: flex;
   align-items: center;
@@ -691,6 +693,10 @@ dialog.estimate-modal form {
   background: #fff9f2;
   font: inherit;
   font-weight: 800;
+.chat-body > .address-group {
+  width: min(100%, 32rem);
+  margin-left: 12px;
+}
   transition: background 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-out);
 }
 .address-input-row button:hover, .postcode-dialog-header button:hover {
