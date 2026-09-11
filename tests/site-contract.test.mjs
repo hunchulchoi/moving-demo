@@ -223,13 +223,17 @@ test("address step offers Kakao postcode search with a keyboard-safe in-page cho
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
   const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
 
-  assert.match(html, /postcode\.v2\.js/);
+  assert.doesNotMatch(html, /postcode\.v2\.js/);
   assert.match(html, /data-address-target="origin"/);
   assert.match(html, /data-address-target="destination"/);
   assert.match(html, /name="originDetail"/);
   assert.match(html, /name="destinationDetail"/);
   assert.match(html, /<dialog id="postcode-dialog"/);
   assert.match(app, /new window\.kakao\.Postcode/);
+  assert.match(app, /const POSTCODE_SCRIPT_URL = "https:\/\/t1\.kakaocdn\.net\/mapjsapi\/bundle\/postcode\/prod\/postcode\.v2\.js"/);
+  assert.match(app, /document\.createElement\("script"\)/);
+  assert.match(app, /script\.async = true/);
+  assert.match(app, /await loadPostcode\(\)/);
   assert.match(app, /originDetail/);
   assert.match(app, /destinationDetail/);
   assert.match(nginx, /https:\/\/t1\.kakaocdn\.net/);

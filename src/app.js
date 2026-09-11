@@ -24,6 +24,8 @@ let current = 0;
 let transitionLocked = false;
 let activeAddressTarget = null;
 let datePromptAnswered = false;
+const POSTCODE_SCRIPT_URL = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+let postcodeScriptPromise = null;
 
 const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -484,9 +486,33 @@ const closeEstimate = () => {
   estimateDialog.close();
 };
 
-const openPostcode = (targetName) => {
+const loadPostcode = () => {
+  if (window.kakao?.Postcode) return Promise.resolve();
+  if (postcodeScriptPromise) return postcodeScriptPromise;
+
+  postcodeScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = POSTCODE_SCRIPT_URL;
+    script.async = true;
+    script.onload = () => {
+      if (window.kakao?.Postcode) resolve();
+      else reject(new Error("postcode_unavailable"));
+    };
+    script.onerror = () => reject(new Error("postcode_load_failed"));
+    document.head.append(script);
+  }).catch((err) => {
+    postcodeScriptPromise = null;
+    throw err;
+  });
+
+  return postcodeScriptPromise;
+};
+
+const openPostcode = async (targetName) => {
   const target = form.elements[targetName];
-  if (!window.kakao?.Postcode) {
+  try {
+    await loadPostcode();
+  } catch {
     target.focus();
     setStatus("주소 검색을 불러오지 못했습니다. 주소를 직접 입력해주세요.", "error");
     return;
