@@ -205,6 +205,9 @@ body::before {
 }
 .hero-mascot {
   width: min(100%, 420px);
+  height: auto;
+  aspect-ratio: 840 / 868;
+  object-fit: contain;
   justify-self: end;
   filter: drop-shadow(0 20px 24px rgb(24 43 73 / .18));
 }

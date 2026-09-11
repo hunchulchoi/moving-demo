@@ -305,8 +305,10 @@ test("hero mascot does not keep animating after the page becomes idle", async ()
 
 test("hero mascot stays within the initial-page image budget", async () => {
   const mascot = await stat(new URL("../public/mascot-ongim.webp", import.meta.url));
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 
   assert.ok(mascot.size <= 90 * 1024, `expected mascot ≤90 KiB, received ${mascot.size} bytes`);
+  assert.match(css, /\.hero-mascot \{[^}]*height: auto;[^}]*aspect-ratio: 840 \/ 868;[^}]*object-fit: contain;/);
 });
 
 test("hero mascot selects an appropriately sized source and defers chat-only imagery", async () => {
