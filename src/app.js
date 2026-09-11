@@ -194,6 +194,7 @@ const advanceStep = (previewUserText) => {
   }
   transitionLocked = true;
   current += 1;
+  saveDraft();
   render({ focusStep: true });
   transitionLocked = false;
 };
@@ -329,6 +330,7 @@ const saveDraft = (explicit = false) => {
     if (!field) return [name, ""];
     return [name, field.type === "checkbox" ? field.checked : field.value];
   }));
+  draft.currentStep = current;
   try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch {}
   try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch {}
   if (explicit) {
@@ -336,24 +338,53 @@ const saveDraft = (explicit = false) => {
   }
 };
 
-const restoreDraft = () => {
+const readDraft = () => {
   try {
     const raw = localStorage.getItem(draftKey) || sessionStorage.getItem(draftKey);
-    if (!raw) return;
+    if (!raw) return null;
     const draft = JSON.parse(raw);
-    draftFields.forEach((name) => {
-      if (draft[name] === undefined) return;
-      const field = form.elements[name];
-      if (!field) return;
-      if (field.type === "checkbox") field.checked = Boolean(draft[name]);
-      else field.value = draft[name];
-    });
+    return draft && typeof draft === "object" ? draft : null;
   } catch {
     clearDraft();
+    return null;
   }
+};
+
+const hasDraftConditions = (draft) => draftFields.some((name) => {
+  const value = draft?.[name];
+  return value === true || (typeof value === "string" && value.trim().length > 0);
+});
+
+const restoreDraft = (draft) => {
+  draftFields.forEach((name) => {
+    if (draft[name] === undefined) return;
+    const field = form.elements[name];
+    if (!field) return;
+    if (field.type === "checkbox") field.checked = Boolean(draft[name]);
+    else field.value = draft[name];
+  });
+  const savedStep = Number(draft.currentStep);
+  if (Number.isInteger(savedStep)) current = Math.max(0, Math.min(3, savedStep));
   datePromptAnswered = dateUnknown.checked || Boolean(dateInput.value);
-  syncDateFlexibility();
-  syncChoiceButtons();
+};
+
+const promptToRestoreDraft = () => {
+  const draft = readDraft();
+  if (!draft) return false;
+  if (!hasDraftConditions(draft)) {
+    clearDraft();
+    return false;
+  }
+  const shouldRestore = window.confirm("작성 중인 견적이 있습니다. 지금 이어서 작성하시겠습니까?");
+  if (!shouldRestore) {
+    clearDraft();
+    return false;
+  }
+  restoreDraft(draft);
+  render();
+  openEstimate();
+  setStatus("작성 중이던 견적을 이어서 표시했습니다.", "success");
+  return true;
 };
 
 const buildConditionSummary = () => [
@@ -650,6 +681,7 @@ form.addEventListener("click", async (event) => {
 
   if (action === "back") {
     current -= 1;
+    saveDraft();
     render({ focusStep: true });
     setStatus("이전 단계의 입력 내용을 수정할 수 있습니다.");
     return;
@@ -712,9 +744,9 @@ window.addEventListener("hashchange", () => {
   else if (estimateDialog?.open) closeEstimate();
 });
 
-restoreDraft();
 render();
-if (location.hash === "#estimate-flow") openEstimate();
+const draftRestored = promptToRestoreDraft();
+if (!draftRestored && location.hash === "#estimate-flow") openEstimate();
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const header = document.querySelector(".site-header");

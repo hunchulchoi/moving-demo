@@ -196,10 +196,16 @@ test("estimate flow allows an undecided moving date without bypassing other cond
   assert.match(app, /상담 연락처를 알려주세요/);
 });
 
-test("estimate flow restores only non-contact conditions within the current tab", async () => {
+test("estimate flow asks before restoring locally saved non-contact conditions", async () => {
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
 
+  assert.match(app, /const promptToRestoreDraft = \(\) =>/);
+  assert.match(app, /window\.confirm\("작성 중인 견적이 있습니다\. 지금 이어서 작성하시겠습니까\?"\)/);
+  assert.match(app, /if \(!shouldRestore\) \{\s*clearDraft\(\)/);
+  assert.match(app, /restoreDraft\(draft\);\s*render\(\);\s*openEstimate\(\)/);
+  assert.match(app, /draft\.currentStep = current/);
   assert.match(app, /sessionStorage/);
+  assert.match(app, /localStorage/);
   assert.match(app, /moveType/);
   assert.match(app, /moveDate/);
   assert.doesNotMatch(app, /sessionStorage[\s\S]{0,500}phone/);
