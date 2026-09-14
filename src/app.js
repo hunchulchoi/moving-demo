@@ -1495,6 +1495,7 @@ postcodeDialog.addEventListener("touchmove", (event) => {
 }, { passive: false });
 
 estimateDialog?.addEventListener("close", () => {
+  clearPhotos();
   unlockScroll();
   syncEstimateHash(false);
   if (estimateOpener?.focus) estimateOpener.focus();

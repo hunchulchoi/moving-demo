@@ -235,6 +235,7 @@ test("photo upload exposes policy, thumbnail fallback, enlarged preview, delete,
   assert.match(app, /photo\.discarded \|\| !photos\.includes\(photo\)/);
   assert.match(app, /estimateCheckRequest/);
   assert.match(app, /estimateDialog\?\.addEventListener\("cancel"/);
+  assert.match(app, /estimateDialog\?\.addEventListener\("close", \(\) => \{[\s\S]*?clearPhotos\(\);/);
 });
 
 test("postcode selection applies once and focuses detail while date allows direct entry", async () => {
