@@ -189,24 +189,33 @@ test("estimate flow exposes recoverable error and completion states", async () =
   assert.match(html, /id="form-status"[^>]*aria-live="polite"/);
   assert.match(html, /data-action="reset"/);
   assert.match(app, /aria-invalid/);
-  assert.match(app, /현재 입력 조건을 확인했습니다/);
+  assert.match(app, /견적 요청이 접수되었습니다\. 담당자가 확인 후 연락처로 견적금액을 안내/);
 });
 
-test("estimate preview and four exception paths remain inside the chat flow", async () => {
+test("estimate flow checks eligibility without showing a mock price and keeps four exception paths", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
 
-  assert.match(html, /id="estimate-preview"/);
+  assert.doesNotMatch(html, /id="estimate-preview"|모의 견적 금액|데모용 모의 금액/);
   assert.match(html, /id="estimate-exception"/);
-  assert.match(html, /data-action="retry-preview"/);
-  assert.match(app, /fetch\("\/api\/estimates\/preview"/);
+  assert.match(html, /data-action="retry-check"/);
+  assert.match(app, /fetch\("\/api\/estimates\/check"/);
+  assert.doesNotMatch(app, /price\.min|price\.max|formatWon|showEstimatePreview/);
   assert.match(app, /showEstimateException\("date-unset"/);
   assert.match(app, /showEstimateException\("missing-address"/);
   assert.match(app, /showEstimateException\("unsupported-area"/);
   assert.match(app, /showEstimateException\("network-failure"/);
   assert.match(css, /\.estimate-state/);
   assert.match(css, /background: #fff;/);
+});
+
+test("estimate completion promises review before a price is sent", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+
+  assert.match(html, /접수해주신 내용을 저희가 확인한 뒤, 남겨주신 연락처로 견적금액을 보내드리겠습니다/);
+  assert.match(html, /견적 확인 중/);
+  assert.match(html, /견적금액은 입력하신 이사 조건과 사진을 담당자가 확인한 뒤 안내/);
 });
 
 test("photo upload exposes policy, thumbnail fallback, enlarged preview, delete, and retry", async () => {
@@ -224,7 +233,7 @@ test("photo upload exposes policy, thumbnail fallback, enlarged preview, delete,
   assert.match(app, /URL\.revokeObjectURL/);
   assert.match(app, /"x-upload-session": uploadSession/);
   assert.match(app, /photo\.discarded \|\| !photos\.includes\(photo\)/);
-  assert.match(app, /estimatePreviewRequest/);
+  assert.match(app, /estimateCheckRequest/);
   assert.match(app, /estimateDialog\?\.addEventListener\("cancel"/);
 });
 
@@ -284,7 +293,7 @@ test("estimate flow allows an undecided moving date without bypassing other cond
 
   assert.match(html, /name="dateUnknown"/);
   assert.match(app, /syncDateFlexibility/);
-  assert.match(app, /상담 연락처를 알려주세요/);
+  assert.match(app, /안내받을 연락처를 알려주세요/);
 });
 
 test("estimate flow asks before restoring locally saved non-contact conditions", async () => {

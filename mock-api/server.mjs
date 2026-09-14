@@ -2,7 +2,7 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { computeMockPrice, validateEstimateInput } from "./lib/price.mjs";
+import { validateEstimateInput } from "./lib/price.mjs";
 import { createStore } from "./lib/store.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -125,7 +125,6 @@ function publicEstimate(record) {
   return {
     estimateId: record.estimateId,
     status: record.status,
-    price: record.price,
     nextSteps: record.nextSteps,
     summary: record.summary,
   };
@@ -146,7 +145,7 @@ export function createServer({ store = createStore() } = {}) {
         return;
       }
 
-      if (req.method === "POST" && url.pathname === "/api/estimates/preview") {
+      if (req.method === "POST" && url.pathname === "/api/estimates/check") {
         const body = await readJson(req);
         const fields = validateEstimateInput(body);
         if (fields) {
@@ -162,14 +161,7 @@ export function createServer({ store = createStore() } = {}) {
           sendError(res, 422, "unserviceable", "서비스 불가 지역입니다.");
           return;
         }
-        const priced = computeMockPrice({
-          moveType: body.moveType,
-          moveSize: body.moveSize,
-          origin: resolved.origin,
-          destination: resolved.destination,
-          moveDate: body.moveDate ?? null,
-        });
-        send(res, 200, priced);
+        send(res, 200, { status: "ready_for_submission" });
         return;
       }
 
@@ -256,22 +248,13 @@ export function createServer({ store = createStore() } = {}) {
           return;
         }
 
-        const priced = computeMockPrice({
-          moveType: body.moveType,
-          moveSize: body.moveSize,
-          origin: resolved.origin,
-          destination: resolved.destination,
-          moveDate: body.moveDate ?? null,
-        });
-
         const record = {
           estimateId: store.nextId(),
           status: "received",
-          price: priced.price,
           nextSteps: [
-            "연락 예정 시점: 데모에서는 실제 상담 연락이 발송되지 않습니다",
-            "실제 운영 연락 시점은 운영 정책 확정 후 안내합니다",
-            "조건 수정은 처음부터 새로 확인할 수 있습니다",
+            "담당자가 입력하신 이사 조건과 사진을 확인합니다",
+            "확인 후 남겨주신 연락처로 견적금액을 보내드립니다",
+            "추가 확인이 필요한 경우 같은 연락처로 안내드립니다",
           ],
           summary: {
             moveType: body.moveType,

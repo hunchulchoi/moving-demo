@@ -56,9 +56,9 @@ test("GET /api/addresses returns empty list when no match", async () => {
   });
 });
 
-test("POST /api/estimates/preview returns mock price without contact", async () => {
+test("POST /api/estimates/check validates eligibility without returning a price", async () => {
   await withServer(async (base) => {
-    const res = await fetch(`${base}/api/estimates/preview`, {
+    const res = await fetch(`${base}/api/estimates/check`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -71,19 +71,15 @@ test("POST /api/estimates/preview returns mock price without contact", async () 
     });
     assert.equal(res.status, 200);
     const body = await json(res);
-    assert.equal(body.price.isMock, true);
-    assert.equal(body.price.currency, "KRW");
-    assert.ok(body.price.min > 0);
-    assert.ok(body.price.max >= body.price.min);
-    assert.match(body.price.disclaimer, /데모|모의|실제/);
-    assert.ok(Array.isArray(body.factors));
+    assert.equal(body.status, "ready_for_submission");
+    assert.equal(body.price, undefined);
     assert.equal(body.phone, undefined);
   });
 });
 
-test("POST /api/estimates/preview rejects invalid enum", async () => {
+test("POST /api/estimates/check rejects invalid enum", async () => {
   await withServer(async (base) => {
-    const res = await fetch(`${base}/api/estimates/preview`, {
+    const res = await fetch(`${base}/api/estimates/check`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -101,9 +97,9 @@ test("POST /api/estimates/preview rejects invalid enum", async () => {
   });
 });
 
-test("POST /api/estimates/preview rejects the same origin and destination", async () => {
+test("POST /api/estimates/check rejects the same origin and destination", async () => {
   await withServer(async (base) => {
-    const res = await fetch(`${base}/api/estimates/preview`, {
+    const res = await fetch(`${base}/api/estimates/check`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -121,9 +117,9 @@ test("POST /api/estimates/preview rejects the same origin and destination", asyn
   });
 });
 
-test("POST /api/estimates/preview accepts date boundaries and rejects dates outside them", async () => {
+test("POST /api/estimates/check accepts date boundaries and rejects dates outside them", async () => {
   await withServer(async (base) => {
-    const request = (moveDate) => fetch(`${base}/api/estimates/preview`, {
+    const request = (moveDate) => fetch(`${base}/api/estimates/check`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -169,7 +165,7 @@ test("POST /api/estimates creates estimate without echoing phone", async () => {
     const body = await json(res);
     assert.match(body.estimateId, /^est_/);
     assert.equal(body.status, "received");
-    assert.equal(body.price.isMock, true);
+    assert.equal(body.price, undefined);
     assert.ok(Array.isArray(body.nextSteps));
     assert.equal(body.phone, undefined);
     assert.ok(!JSON.stringify(body).includes("01012345678"));
@@ -288,9 +284,9 @@ test("POST /api/estimates accepts free-text address labels", async () => {
     const body = await json(res);
     assert.match(body.estimateId, /^est_/);
     assert.equal(body.summary.originLabel, "서울 마포구 월드컵북로 1 101동 202호");
-    assert.ok(body.price.isMock);
+    assert.equal(body.price, undefined);
 
-    const preview = await fetch(`${base}/api/estimates/preview`, {
+    const check = await fetch(`${base}/api/estimates/check`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -301,9 +297,10 @@ test("POST /api/estimates accepts free-text address labels", async () => {
         moveDate: null,
       }),
     });
-    assert.equal(preview.status, 200);
-    const previewBody = await json(preview);
-    assert.ok(previewBody.factors.includes("지역미상"));
+    assert.equal(check.status, 200);
+    const checkBody = await json(check);
+    assert.equal(checkBody.status, "ready_for_submission");
+    assert.equal(checkBody.price, undefined);
   });
 });
 
@@ -412,9 +409,9 @@ test("POST /api/photos accepts documented formats and rejects unsupported media 
   });
 });
 
-test("POST /api/estimates/preview recognizes an unsupported exact address label", async () => {
+test("POST /api/estimates/check recognizes an unsupported exact address label", async () => {
   await withServer(async (base) => {
-    const response = await fetch(`${base}/api/estimates/preview`, {
+    const response = await fetch(`${base}/api/estimates/check`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -430,9 +427,9 @@ test("POST /api/estimates/preview recognizes an unsupported exact address label"
   });
 });
 
-test("POST /api/estimates/preview rejects unknown addresses outside the supported region", async () => {
+test("POST /api/estimates/check rejects unknown addresses outside the supported region", async () => {
   await withServer(async (base) => {
-    const response = await fetch(`${base}/api/estimates/preview`, {
+    const response = await fetch(`${base}/api/estimates/check`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({

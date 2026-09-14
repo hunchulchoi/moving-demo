@@ -454,9 +454,6 @@ dialog.estimate-modal form {
 }
 .estimate-state-card h3 { margin: 0 0 8px; color: #182b49; font-size: 1rem; }
 .estimate-state-card p { margin: 4px 0; line-height: 1.5; }
-.estimate-state-kicker { color: #5f6370; font-size: .78rem; font-weight: 800; }
-#estimate-preview-price { display: block; color: #182b49; font-size: 1.2rem; }
-#estimate-preview-disclaimer { color: #a62929; font-size: .86rem; font-weight: 800; }
 .estimate-exception .estimate-state-card { border: 1px solid rgb(166 41 41 / .24); }
 .estimate-state-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .estimate-state-actions button {

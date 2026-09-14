@@ -160,22 +160,13 @@
           </div>
           <div class="estimate-modal-body">
           <div id="chat-thread" class="chat-thread" aria-live="polite"></div>
-          <section id="estimate-preview" class="estimate-state chat-row-bot" aria-live="polite" hidden>
-            <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
-            <div class="estimate-state-card">
-              <p class="estimate-state-kicker">연락처 입력 전 확인</p>
-              <h3>현재 조건의 모의 견적 금액</h3>
-              <strong id="estimate-preview-price"></strong>
-              <p id="estimate-preview-disclaimer">데모용 모의 금액이며 실제 견적이 아닙니다.</p>
-            </div>
-          </section>
           <section id="estimate-exception" class="estimate-state estimate-exception chat-row-bot" aria-live="assertive" tabindex="-1" hidden>
             <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
             <div class="estimate-state-card">
               <h3 id="estimate-exception-title"></h3>
               <p><strong>원인</strong> <span id="estimate-exception-cause"></span></p>
               <p><strong>할 수 있는 일</strong> <span id="estimate-exception-action"></span></p>
-              <div class="estimate-state-actions"><button type="button" data-action="edit-exception">입력 수정</button><button type="button" data-action="retry-preview">다시 시도</button></div>
+              <div class="estimate-state-actions"><button type="button" data-action="edit-exception">입력 수정</button><button type="button" data-action="retry-check">다시 시도</button></div>
             </div>
           </section>
           <fieldset data-step="1">
@@ -252,7 +243,7 @@
             <div class="chat-layout">
               <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
               <div class="chat-body">
-                <p class="bot-bubble">상담을 위해 이름과 연락처만 남겨주세요.</p>
+                <p class="bot-bubble">견적금액 안내를 위해 이름과 연락처를 남겨주세요.</p>
                 <div id="contact-fields" class="chat-body">
                 <div class="photo-upload">
                   <p class="photo-title">옮기실 물건들의 사진을 올려주세요. <span>(선택 · JPG·PNG·WebP·HEIC · 장당 10MB · 총 30MB · 최대 10장)</span></p>
@@ -277,21 +268,21 @@
             </div>
           </fieldset>
           <fieldset data-step="5" hidden>
-            <legend>견적 신청이 완료되었어요.</legend>
+            <legend>견적 요청이 접수되었어요.</legend>
             <div class="chat-layout">
               <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
               <div class="chat-body">
-                <p class="bot-bubble">데모 견적 신청이 접수되었습니다. 아래 데모 접수 내용과 다음 안내를 확인해주세요.</p>
+                <p class="bot-bubble">접수해주신 내용을 저희가 확인한 뒤, 남겨주신 연락처로 견적금액을 보내드리겠습니다.</p>
                 <div class="receipt-banner" id="receipt-banner">
                   <div class="receipt-header">
                     <span class="receipt-label">접수 번호</span>
                     <strong class="receipt-number" id="receipt-number"></strong>
                   </div>
-                  <span class="receipt-badge">데모 접수 완료</span>
+                  <span class="receipt-badge">견적 확인 중</span>
                 </div>
                 <ul class="next-steps" id="next-steps" hidden></ul>
                 <div class="summary-card" id="summary-card"><ul class="summary-list" id="summary-list"></ul></div>
-                <p class="receipt-note">입력하신 조건은 데모 API에 접수되었으며, 브라우저에 임시저장된 내역은 정리되었습니다. 실제 상담 신청이나 연락은 발생하지 않습니다.</p>
+                <p class="receipt-note">견적금액은 입력하신 이사 조건과 사진을 담당자가 확인한 뒤 안내해드립니다.</p>
                 <div class="summary-actions">
                   <button type="button" class="btn-subtle" data-action="copy-summary">상담용 조건 복사</button>
                   <button type="button" class="btn-subtle" data-action="share-summary">조건 공유</button>

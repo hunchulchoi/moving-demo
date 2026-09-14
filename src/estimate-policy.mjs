@@ -86,29 +86,29 @@ export function parseMoveDate(input, { min, max }) {
 
 export const ESTIMATE_EXCEPTION_STATES = Object.freeze({
   "date-unset": Object.freeze({
-    title: "날짜 미정 기준의 모의 금액이에요",
-    cause: "이사 날짜가 정해지지 않아 넓은 범위로 계산했습니다.",
-    action: "날짜가 정해지면 일정 단계에서 입력해 범위를 다시 확인할 수 있어요.",
-    retryLabel: "현재 조건으로 다시 계산",
+    title: "날짜가 미정이어도 접수할 수 있어요",
+    cause: "아직 이사 날짜가 정해지지 않았습니다.",
+    action: "현재 조건으로 접수하면 담당자가 확인할 때 일정을 함께 안내해드려요.",
+    retryLabel: "현재 조건 확인",
     targetStep: 2,
   }),
   "unsupported-area": Object.freeze({
     title: "아직 지원하지 않는 지역이에요",
     cause: "선택한 출발지 또는 도착지가 현재 데모 지원 범위 밖입니다.",
-    action: "주소 단계로 돌아가 다른 주소를 선택한 뒤 다시 계산해주세요.",
-    retryLabel: "주소 확인 후 다시 계산",
+    action: "주소 단계로 돌아가 다른 주소를 선택한 뒤 다시 확인해주세요.",
+    retryLabel: "주소 확인 후 다시 시도",
     targetStep: 1,
   }),
   "missing-address": Object.freeze({
     title: "주소 선택이 필요해요",
     cause: "출발지 또는 도착지 기본 주소가 비어 있습니다.",
     action: "주소 검색 결과를 한 번 눌러 적용한 뒤 다시 진행해주세요.",
-    retryLabel: "주소 입력 후 다시 계산",
+    retryLabel: "주소 입력 후 다시 시도",
     targetStep: 1,
   }),
   "network-failure": Object.freeze({
     title: "연결이 잠시 끊겼어요",
-    cause: "모의 견적 서버와 통신하지 못했습니다.",
+    cause: "접수 가능 여부를 확인하는 서버와 통신하지 못했습니다.",
     action: "입력 내용은 유지됩니다. 연결을 확인하고 다시 시도해주세요.",
     retryLabel: "다시 시도",
     targetStep: 3,

@@ -12,7 +12,7 @@ const steps = [...form.querySelectorAll("fieldset")];
 const progress = document.querySelector("#estimate-progress");
 const error = document.querySelector("#form-error");
 const status = document.querySelector("#form-status");
-const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착 지역을 알려주세요.", "희망 일정을 알려주세요.", "상담 연락처를 알려주세요.", "입력 조건을 확인했어요."];
+const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착 지역을 알려주세요.", "희망 일정을 알려주세요.", "안내받을 연락처를 알려주세요.", "입력 조건을 확인했어요."];
 const dateInput = form.elements.moveDate;
 const dateDisplay = form.querySelector("#move-date-display");
 const phoneInput = form.elements.phone;
@@ -24,7 +24,6 @@ const summaryFallback = document.querySelector(".summary-fallback");
 const estimateDialog = document.querySelector("#estimate-flow");
 const postcodeDialog = document.querySelector("#postcode-dialog");
 const postcodeContainer = document.querySelector("#postcode-container");
-const estimatePreview = document.querySelector("#estimate-preview");
 const estimateException = document.querySelector("#estimate-exception");
 let estimateOpener = null;
 let scrollLockCount = 0;
@@ -35,7 +34,7 @@ let reviewing = false;
 let transitionLocked = false;
 let datePromptAnswered = false;
 let estimateExceptionKind = "";
-let estimateRetryMode = "preview";
+let estimateRetryMode = "check";
 const POSTCODE_SCRIPT_URL = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
 let postcodeScriptPromise = null;
 const SWEETALERT_SCRIPT_URL = "vendor/sweetalert2.all.min.js";
@@ -448,7 +447,7 @@ const buildChatMessages = () => {
     items.push({ role: "user", text: formatDateWithDay(dateInput.value) });
   }
   if (current >= 4 && form.elements.name.value) {
-    items.push({ role: "bot", text: "상담을 위해 이름과 연락처만 남겨주세요." });
+    items.push({ role: "bot", text: "견적금액 안내를 위해 이름과 연락처를 남겨주세요." });
     items.push({ role: "user", text: `${form.elements.name.value} 님, 연락처를 남겼어요.` });
   }
   return items;
@@ -477,7 +476,7 @@ const advanceStep = () => {
   current += 1;
   saveDraft();
   render({ focusStep: true });
-  if (current === 3) requestEstimatePreview();
+  if (current === 3) checkEstimateAvailability();
   transitionLocked = false;
 };
 
@@ -695,21 +694,18 @@ const buildEstimatePayload = () => ({
   photoIds: uploadedPhotoIds(),
 });
 
-const formatWon = (number) => `${new Intl.NumberFormat("ko-KR").format(number)}원`;
-
 const hideEstimateException = () => {
   estimateExceptionKind = "";
   if (estimateException) estimateException.hidden = true;
 };
 
-let estimatePreviewRequest = 0;
+let estimateCheckRequest = 0;
 const invalidateEstimateState = () => {
-  estimatePreviewRequest += 1;
-  if (estimatePreview) estimatePreview.hidden = true;
+  estimateCheckRequest += 1;
   hideEstimateException();
 };
 
-const showEstimateException = (kind, { retryMode = "preview" } = {}) => {
+const showEstimateException = (kind, { retryMode = "check" } = {}) => {
   const detail = ESTIMATE_EXCEPTION_STATES[kind];
   if (!detail || !estimateException) return;
   estimateExceptionKind = kind;
@@ -717,50 +713,38 @@ const showEstimateException = (kind, { retryMode = "preview" } = {}) => {
   estimateException.querySelector("#estimate-exception-title").textContent = detail.title;
   estimateException.querySelector("#estimate-exception-cause").textContent = detail.cause;
   estimateException.querySelector("#estimate-exception-action").textContent = detail.action;
-  estimateException.querySelector("[data-action='retry-preview']").textContent = detail.retryLabel;
+  estimateException.querySelector("[data-action='retry-check']").textContent = detail.retryLabel;
   estimateException.hidden = false;
 };
 
-const showEstimatePreview = (price) => {
-  if (!estimatePreview || !price) return;
-  estimatePreview.querySelector("#estimate-preview-price").textContent = `${formatWon(price.min)} ~ ${formatWon(price.max)}`;
-  estimatePreview.querySelector("#estimate-preview-disclaimer").textContent = price.disclaimer
-    || "데모용 모의 금액이며 실제 견적이 아닙니다.";
-  estimatePreview.hidden = false;
-};
-
-const requestEstimatePreview = async () => {
-  const requestId = ++estimatePreviewRequest;
-  if (estimatePreview) estimatePreview.hidden = true;
+const checkEstimateAvailability = async () => {
+  const requestId = ++estimateCheckRequest;
   hideEstimateException();
   const conditions = buildEstimateConditions();
   if (!conditions.originLabel || !conditions.destinationLabel) {
     showEstimateException("missing-address");
     return;
   }
-  setStatus("현재 조건의 모의 금액을 계산하고 있습니다…");
+  setStatus("현재 조건으로 접수할 수 있는지 확인하고 있습니다…");
   try {
-    const response = await fetch("/api/estimates/preview", {
+    const response = await fetch("/api/estimates/check", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(conditions),
     });
     const body = await response.json().catch(() => null);
-    if (requestId !== estimatePreviewRequest || current !== 3) return;
-    if (response.ok && body?.price) {
-      showEstimatePreview(body.price);
+    if (requestId !== estimateCheckRequest || current !== 3) return;
+    if (response.ok && body?.status === "ready_for_submission") {
       if (dateUnknown.checked) showEstimateException("date-unset");
       else hideEstimateException();
-      setStatus("연락처를 입력하기 전에 데모용 모의 금액을 확인할 수 있습니다.");
+      setStatus("연락처를 남기면 담당자가 조건을 확인한 뒤 견적금액을 안내해드립니다.");
       return;
     }
-    estimatePreview.hidden = true;
     if (body?.error?.code === "unserviceable") showEstimateException("unsupported-area");
     else if (body?.error?.fields?.originId || body?.error?.fields?.destinationId) showEstimateException("missing-address");
     else showEstimateException("network-failure");
   } catch {
-    if (requestId !== estimatePreviewRequest || current !== 3) return;
-    estimatePreview.hidden = true;
+    if (requestId !== estimateCheckRequest || current !== 3) return;
     showEstimateException("network-failure");
   }
 };
@@ -1046,12 +1030,12 @@ const render = ({ focusStep = false } = {}) => {
   if (nextBtn) nextBtn.hidden = current === 4;
   if (resetBtn) resetBtn.hidden = false;
   if (draftBtn) draftBtn.hidden = current === 4;
-  if (nextBtn) nextBtn.textContent = current === 3 ? (reviewing ? "견적 신청하기" : "입력 내용 확인") : "다음";
+  if (nextBtn) nextBtn.textContent = current === 3 ? (reviewing ? "견적 요청하기" : "입력 내용 확인") : "다음";
   document.querySelector("#contact-fields").hidden = reviewing;
   document.querySelector(".estimate-review").hidden = !reviewing;
   steps[3].querySelector(".bot-bubble").textContent = reviewing
-    ? "입력 내용을 확인하고 견적을 신청해주세요."
-    : "상담을 위해 이름과 연락처만 남겨주세요.";
+    ? "입력 내용을 확인하고 견적 요청을 접수해주세요."
+    : "견적금액 안내를 위해 이름과 연락처를 남겨주세요.";
 
   error.textContent = "";
   summaryFallback.hidden = true;
@@ -1089,11 +1073,6 @@ const render = ({ focusStep = false } = {}) => {
       addRow("출발지", originText);
       addRow("도착지", destText);
       addRow("이사 예정일", dateText);
-      if (lastEstimate?.price) {
-        const won = (n) => `${new Intl.NumberFormat("ko-KR").format(n)}원`;
-        addRow("모의 견적 금액", `${won(lastEstimate.price.min)} ~ ${won(lastEstimate.price.max)}`);
-        addRow("금액 안내", lastEstimate.price.disclaimer || "데모용 모의 금액. 실제 견적 아님.");
-      }
     }
     const nextStepsList = form.querySelector("#next-steps");
     if (nextStepsList) {
@@ -1106,7 +1085,7 @@ const render = ({ focusStep = false } = {}) => {
       nextStepsList.hidden = !stepItems.length;
     }
     conditionSummary.value = buildConditionSummary();
-    setStatus("현재 입력 조건을 확인했습니다. 데모 견적 신청이 접수되었습니다.", "success");
+    setStatus("견적 요청이 접수되었습니다. 담당자가 확인 후 연락처로 견적금액을 안내해드립니다.", "success");
   } else {
     setStatus("");
   }
@@ -1399,9 +1378,9 @@ form.addEventListener("click", async (event) => {
     return;
   }
 
-  if (action === "retry-preview") {
+  if (action === "retry-check") {
     if (estimateRetryMode === "submit") await submitEstimate();
-    else await requestEstimatePreview();
+    else await checkEstimateAvailability();
     return;
   }
 
