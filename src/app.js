@@ -22,6 +22,7 @@ let scrollLockCount = 0;
 const draftKey = "ongim-estimate-conditions";
 const draftFields = ["moveType", "moveSize", "origin", "originDetail", "destination", "destinationDetail", "moveDate", "dateUnknown"];
 let current = 0;
+let reviewing = false;
 let transitionLocked = false;
 let activeAddressTarget = null;
 let datePromptAnswered = false;
@@ -188,16 +189,15 @@ const buildChatMessages = () => {
 const syncChatThread = () => {
   if (!chatThread) return;
   const items = buildChatMessages();
-  if (items.length < chatThread.children.length) chatThread.replaceChildren();
-  const added = items.slice(chatThread.children.length);
-  added.forEach((item) => appendChat(item.role, item.text));
-  if (added.length) scrollLatestPrompt();
+  chatThread.replaceChildren();
+  items.forEach((item) => appendChat(item.role, item.text));
+  const history = document.querySelector("#estimate-history");
+  history.hidden = !items.length || current === 4;
 };
 
 const scrollLatestPrompt = () => {
   if (!estimateDialog?.open) return;
-  const bots = chatThread?.querySelectorAll(".chat-row-bot");
-  const target = bots?.[bots.length - 1] || steps[current];
+  const target = steps[current];
   if (!target) return;
   target.style.scrollMarginTop = "8px";
   window.requestAnimationFrame(() => {
@@ -207,6 +207,7 @@ const scrollLatestPrompt = () => {
 
 const advanceStep = () => {
   transitionLocked = true;
+  reviewing = false;
   current += 1;
   saveDraft();
   render({ focusStep: true });
@@ -226,15 +227,15 @@ const syncChoiceButtons = () => {
     }
     button.setAttribute("aria-pressed", pressed ? "true" : "false");
   });
-  if (typeChoices) typeChoices.hidden = Boolean(form.elements.moveType.value);
-  if (sizeFollow) sizeFollow.hidden = !form.elements.moveType.value || Boolean(form.elements.moveSize.value);
-  if (sizeChoices) sizeChoices.hidden = Boolean(form.elements.moveSize.value);
-  if (dateChoices) dateChoices.hidden = datePromptAnswered;
+  if (typeChoices) typeChoices.hidden = false;
+  if (sizeFollow) sizeFollow.hidden = !form.elements.moveType.value;
+  if (sizeChoices) sizeChoices.hidden = false;
+  if (dateChoices) dateChoices.hidden = false;
   if (dateFollow) dateFollow.hidden = !datePromptAnswered || dateUnknown.checked;
   choiceAnswers.forEach((answer) => {
     const field = form.elements[answer.dataset.answer];
     answer.textContent = field?.value || "";
-    answer.hidden = !field?.value;
+    answer.hidden = true;
   });
   syncChatThread();
 };
@@ -367,7 +368,7 @@ const syncDateFlexibility = () => {
     dateDisplay.disabled = dateUnknown.checked;
     dateDisplay.required = !dateUnknown.checked;
   }
-  if (dateUnknown.checked) dateInput.value = "";
+  // Preserve a previously selected date when toggling between known and unknown.
   updateDateDisplay();
 };
 let currentReceiptNumber = "";
@@ -439,8 +440,9 @@ const applyServerFieldErrors = (fields) => {
     if (targetStep === null || step < targetStep) targetStep = step;
     pending.push({ formName, message: String(message) });
   });
-  if (targetStep !== null && targetStep !== current) {
+  if (targetStep !== null) {
     current = targetStep;
+    reviewing = false;
     render();
   }
   pending.forEach(({ formName, message }) => {
@@ -616,6 +618,33 @@ const shareConditionSummary = async () => {
   }
 };
 
+const renderReview = () => {
+  const review = document.querySelector("#review-conditions");
+  const rows = [
+    ["이사 조건", `${form.elements.moveType.value} · ${form.elements.moveSize.value}`, 0],
+    ["출발지", joinAddress(form.elements.origin.value, form.elements.originDetail.value), 1],
+    ["도착지", joinAddress(form.elements.destination.value, form.elements.destinationDetail.value), 1],
+    ["일정", dateUnknown.checked ? "날짜 미정" : formatDateWithDay(dateInput.value), 2],
+    ["연락처", `${form.elements.name.value} · ${form.elements.phone.value}`, 3],
+  ];
+  review.replaceChildren(...rows.map(([label, value, step]) => {
+    const row = document.createElement("div");
+    const text = document.createElement("p");
+    const heading = document.createElement("strong");
+    heading.textContent = label;
+    const detail = document.createElement("span");
+    detail.textContent = value;
+    text.append(heading, detail);
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.dataset.editStep = String(step);
+    edit.textContent = "수정";
+    edit.setAttribute("aria-label", `${label} 수정`);
+    row.append(text, edit);
+    return row;
+  }));
+};
+
 const render = ({ focusStep = false } = {}) => {
   steps.forEach((step, index) => { step.hidden = index !== current; });
   progress.textContent = `${current + 1}/5 · ${progressMessages[current]}`;
@@ -624,6 +653,10 @@ const render = ({ focusStep = false } = {}) => {
     item.classList.toggle("is-done", index < current);
     if (index === current) item.setAttribute("aria-current", "step");
     else item.removeAttribute("aria-current");
+    const editable = current < 4 && index < current;
+    item.tabIndex = editable ? 0 : -1;
+    if (editable) item.setAttribute("role", "button");
+    else item.removeAttribute("role");
   });
   const backBtn = form.querySelector('[data-action="back"]');
   const nextBtn = form.querySelector('[data-action="next"]');
@@ -634,13 +667,20 @@ const render = ({ focusStep = false } = {}) => {
   if (nextBtn) nextBtn.hidden = current === 4;
   if (resetBtn) resetBtn.hidden = false;
   if (draftBtn) draftBtn.hidden = current === 4;
-  if (nextBtn) nextBtn.textContent = current === 3 ? "견적 신청하기" : "다음";
+  if (nextBtn) nextBtn.textContent = current === 3 ? (reviewing ? "견적 신청하기" : "입력 내용 확인") : "다음";
+  document.querySelector("#contact-fields").hidden = reviewing;
+  document.querySelector(".estimate-review").hidden = !reviewing;
+  steps[3].querySelector(".bot-bubble").textContent = reviewing
+    ? "입력 내용을 확인하고 견적을 신청해주세요."
+    : "상담을 위해 이름과 연락처만 남겨주세요.";
 
   error.textContent = "";
   summaryFallback.hidden = true;
   syncDateFlexibility();
   syncChoiceButtons();
   clearFieldErrors();
+  document.querySelector("#estimate-history").open = false;
+  if (current === 3) renderReview();
 
   if (current === 4) {
     const receiptNumEl = form.querySelector("#receipt-number");
@@ -690,7 +730,14 @@ const render = ({ focusStep = false } = {}) => {
   } else {
     setStatus("");
   }
-  if (focusStep) queueMicrotask(() => steps[current].querySelector("select, input, button")?.focus());
+  if (focusStep) {
+    queueMicrotask(() => {
+      const target = [...steps[current].querySelectorAll("button, input, select")]
+        .find((field) => !field.disabled && field.tabIndex >= 0 && !field.closest(".choice-source") && field.getClientRects().length);
+      target?.focus({ preventScroll: true });
+      scrollLatestPrompt();
+    });
+  }
 };
 
 const findInvalidField = () => fieldsForCurrentStep().find((field) => !field.checkValidity());
@@ -733,6 +780,16 @@ const syncEstimateHash = (open) => {
   history.replaceState(null, "", url);
 };
 
+const syncEstimateViewport = () => {
+  const viewport = window.visualViewport;
+  if (!estimateDialog || !viewport || window.innerWidth > 700 || viewport.scale !== 1) return;
+  estimateDialog.style.setProperty("--estimate-viewport-height", `${viewport.height}px`);
+  estimateDialog.style.setProperty("--estimate-viewport-top", `${viewport.offsetTop}px`);
+};
+window.visualViewport?.addEventListener("resize", syncEstimateViewport);
+window.visualViewport?.addEventListener("scroll", syncEstimateViewport);
+window.addEventListener("resize", syncEstimateViewport);
+
 const openEstimate = (opener) => {
   if (!estimateDialog) return;
   estimateOpener = opener instanceof HTMLElement ? opener : document.activeElement;
@@ -741,6 +798,7 @@ const openEstimate = (opener) => {
     lockScroll();
   }
   syncEstimateHash(true);
+  syncEstimateViewport();
   scrollLatestPrompt();
 };
 
@@ -776,8 +834,10 @@ const openPostcode = async (targetName) => {
   try {
     await loadPostcode();
   } catch {
+    target.readOnly = false;
+    target.placeholder = "시·군·구와 도로명 또는 지번 주소";
     target.focus();
-    setStatus("주소 검색을 불러오지 못했습니다. 주소를 직접 입력해주세요.", "error");
+    setStatus("주소 검색을 불러오지 못했습니다. 주소를 직접 입력하거나 주소 검색을 다시 눌러주세요.", "error");
     return;
   }
 
@@ -809,6 +869,12 @@ const openPostcode = async (targetName) => {
   }).embed(postcodeContainer);
 };
 
+form.addEventListener("keydown", (event) => {
+  if ((event.key === "Enter" || event.key === " ") && event.target.matches('.estimate-stepper [role="button"]')) {
+    event.preventDefault();
+    event.target.click();
+  }
+});
 form.addEventListener("input", (event) => { clearFieldError(event.target); updateDateDisplay(); saveDraft(); });
 form.addEventListener("change", (event) => {
   if (event.target.name === "dateUnknown") syncDateFlexibility();
@@ -817,6 +883,13 @@ form.addEventListener("change", (event) => {
   saveDraft();
 });
 form.addEventListener("click", async (event) => {
+  const edit = event.target.closest("[data-edit-step]");
+  if (edit && !transitionLocked && current < 4) {
+    reviewing = false;
+    current = Number(edit.dataset.editStep);
+    render({ focusStep: true });
+    return;
+  }
   if (event.target.closest("[data-action='close-estimate']")) {
     closeEstimate();
     return;
@@ -825,7 +898,8 @@ form.addEventListener("click", async (event) => {
   const stepItem = event.target.closest(".estimate-stepper [data-step-index]");
   if (stepItem) {
     const index = Number(stepItem.dataset.stepIndex);
-    if (!transitionLocked && Number.isInteger(index) && index < current) {
+    if (!transitionLocked && current < 4 && Number.isInteger(index) && index < current) {
+      reviewing = false;
       current = index;
       render({ focusStep: true });
       setStatus("이전 단계의 입력 내용을 수정할 수 있습니다.");
@@ -857,6 +931,8 @@ form.addEventListener("click", async (event) => {
 
   const action = event.target.dataset.action;
   if (!action || transitionLocked) return;
+  const toolsMenu = form.querySelector(".estimate-tools");
+  if (toolsMenu) toolsMenu.open = false;
 
   if (action === "copy-summary") {
     copyConditionSummary();
@@ -889,13 +965,15 @@ form.addEventListener("click", async (event) => {
     lastEstimate = null;
     datePromptAnswered = false;
     current = 0;
+    reviewing = false;
     render({ focusStep: true });
     setStatus("입력 내용을 지우고 첫 단계로 돌아왔습니다.", "success");
     return;
   }
 
   if (action === "back") {
-    current -= 1;
+    if (current === 3 && reviewing) reviewing = false;
+    else current -= 1;
     saveDraft();
     render({ focusStep: true });
     setStatus("이전 단계의 입력 내용을 수정할 수 있습니다.");
@@ -912,6 +990,13 @@ form.addEventListener("click", async (event) => {
   }
 
   if (current === 3) {
+    if (!reviewing) {
+      reviewing = true;
+      render();
+      document.querySelector(".estimate-review").focus({ preventScroll: true });
+      scrollLatestPrompt();
+      return;
+    }
     await submitEstimate();
     return;
   }

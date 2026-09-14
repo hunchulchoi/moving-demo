@@ -140,6 +140,7 @@
           <div class="estimate-sticky">
             <div class="estimate-modal-head">
               <h2 id="estimate-title">이사 조건 확인</h2>
+              <details class="estimate-tools"><summary aria-label="견적 추가 메뉴">더보기</summary><div><button type="button" data-action="save-draft" class="draft-btn">임시저장</button><button type="button" data-action="reset">처음부터</button></div></details>
               <button type="button" data-action="close-estimate" aria-label="견적 닫기">닫기</button>
             </div>
             <ol class="estimate-stepper" aria-label="견적 단계">
@@ -147,15 +148,14 @@
               <li data-step-index="1"><span>2</span>주소</li>
               <li data-step-index="2"><span>3</span>일정</li>
               <li data-step-index="3"><span>4</span>연락</li>
-              <li data-step-index="4"><span>5</span>확인</li>
+              <li data-step-index="4"><span>5</span>완료</li>
             </ol>
             <div class="estimate-progress-row">
               <p id="estimate-progress" aria-live="polite">1/5 · 이사 조건을 알려주세요.</p>
-              <button type="button" data-action="reset">처음부터</button>
             </div>
           </div>
           <div class="estimate-modal-body">
-          <div id="chat-thread" class="chat-thread" aria-live="polite"></div>
+          <details id="estimate-history" class="estimate-history" hidden><summary>이전 답변 보기</summary><div id="chat-thread" class="chat-thread"></div></details>
           <fieldset data-step="1">
             <legend>어떤 이사를 준비하시나요?</legend>
             <div class="chat-layout">
@@ -170,12 +170,13 @@
                 </div>
                 <p class="user-bubble choice-answer" data-answer="moveType" hidden></p>
                 <div class="chat-follow" data-follow="moveSize" hidden>
+                  <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
                   <p class="bot-bubble">짐은 어느 정도예요?</p>
                   <div class="choice-row" role="group" aria-label="짐 규모">
                     <button type="button" data-choice="moveSize" data-value="잘 모르겠어요">잘 모르겠어요</button>
-                    <button type="button" data-choice="moveSize" data-value="소형">소형</button>
-                    <button type="button" data-choice="moveSize" data-value="중간">중간</button>
-                    <button type="button" data-choice="moveSize" data-value="많음">많음</button>
+                    <button type="button" data-choice="moveSize" data-value="소형">소형 <span>예: 침대·책상 등 기본 가구 위주</span></button>
+                    <button type="button" data-choice="moveSize" data-value="중간">중간 <span>예: 기본 가구와 냉장고·세탁기 등</span></button>
+                    <button type="button" data-choice="moveSize" data-value="많음">많음 <span>예: 여러 방의 가구·가전과 수납 짐</span></button>
                   </div>
                 </div>
                 <p class="user-bubble choice-answer" data-answer="moveSize" hidden></p>
@@ -209,7 +210,7 @@
                 <div class="date-input-wrap" data-follow="moveDate" hidden>
                   <label for="move-date-display">이사 예정일</label>
                   <div class="date-picker-box" id="date-picker-box">
-                    <input type="text" id="move-date-display" class="date-display-input" placeholder="연도-월-일(요일) 선택 (예: 2026-09-10)" readonly required>
+                    <input type="text" id="move-date-display" class="date-display-input" placeholder="이사 날짜를 선택하세요" readonly required>
                     <button type="button" class="date-picker-btn" id="date-picker-btn" aria-label="달력에서 날짜 선택" tabindex="-1">
                       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     </button>
@@ -227,6 +228,7 @@
               <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
               <div class="chat-body">
                 <p class="bot-bubble">상담을 위해 이름과 연락처만 남겨주세요.</p>
+                <div id="contact-fields" class="chat-body">
                 <label>이름<input name="name" required autocomplete="name" aria-describedby="name-error"></label>
                 <p class="field-feedback" id="name-error" data-error-for="name" aria-live="polite"></p>
                 <label>휴대폰 번호<input name="phone" type="tel" required maxlength="13" inputmode="tel" autocomplete="tel" pattern="01[0-9]-\d{3,4}-\d{4}" placeholder="010-1234-5678" title="휴대폰 번호를 숫자와 하이픈으로 입력해주세요." aria-describedby="phone-error"></label>
@@ -235,6 +237,8 @@
                   <label class="check"><input name="consent" type="checkbox" required> 상담을 위한 개인정보 수집에 동의합니다.</label>
                   <a class="consent-policy" href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>
                 </div>
+                </div>
+                <section class="estimate-review" aria-labelledby="review-title" tabindex="-1" hidden><h3 id="review-title">신청 전 입력 내용을 확인해주세요</h3><p>수정해도 입력한 연락처는 유지됩니다.</p><div id="review-conditions"></div></section>
               </div>
             </div>
           </fieldset>
@@ -266,7 +270,7 @@
           <div class="estimate-footer">
             <p class="form-error" id="form-error" role="alert"></p>
             <p id="form-status" aria-live="polite"></p>
-            <div class="form-actions"><button type="button" data-action="back" hidden>이전</button><button type="button" data-action="save-draft" class="draft-btn" title="작성 중인 이사 조건을 브라우저에 임시저장합니다">임시저장</button><button type="button" data-action="next">다음</button></div>
+            <div class="form-actions"><button type="button" data-action="back" hidden>이전</button><button type="button" data-action="next">다음</button></div>
           </div>
         </form>
         <dialog id="postcode-dialog" aria-labelledby="postcode-title">

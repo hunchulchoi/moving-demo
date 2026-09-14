@@ -495,6 +495,7 @@ dialog.estimate-modal form {
 .intro-bubble { font-size: .92rem; }
 .field-feedback { min-height: 1.2em; color: #c62828; font-size: .82rem; font-weight: 700; }
 .user-bubble {
+  justify-self: end;
   max-width: min(36rem, 78%);
   margin: 0;
   padding: 10px 14px;
@@ -562,7 +563,14 @@ dialog.estimate-modal form {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
-.chat-follow { display: grid; gap: 12px; }
+.chat-follow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px 4px;
+  align-items: start;
+}
+.chat-follow > .chat-mascot { align-self: start; margin-top: 4px; }
+.chat-follow > .choice-row { grid-column: 2; }
 .estimate-shell label { display: grid; gap: 8px; font-weight: 700; }
 .estimate-shell label span { color: #5f6370; font-size: .9rem; font-weight: 500; }
 .estimate-shell input, .estimate-shell select {
@@ -708,8 +716,8 @@ dialog.estimate-modal form {
   flex: 0 0 auto;
 }
 .chat-body > .address-group {
-  width: min(100%, 32rem);
-  margin-left: 12px;
+  width: 100%;
+  min-width: 0;
 }
 .address-group { display: grid; gap: 8px; }
 .address-input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
@@ -1481,4 +1489,83 @@ body.modal-open {
   .case-footer {
     display: none;
   }
+}
+
+/* Estimate: keep the current question and action in reach. */
+dialog.estimate-modal { background: #f7f8fa; }
+.estimate-sticky, .estimate-footer { background: #fff; box-shadow: none; }
+.estimate-modal-head h2 { margin-right: auto; }
+.estimate-tools { position: relative; font-size: .85rem; }
+.estimate-tools summary, .estimate-history summary {
+  cursor: pointer; min-height: 44px; display: flex; align-items: center;
+  color: #46536a; font-weight: 700;
+}
+.estimate-tools summary { padding: 0 8px; }
+.estimate-tools[open] summary { color: #182b49; }
+.estimate-tools > div {
+  position: absolute; right: 0; top: 100%; width: 144px; padding: 6px;
+  background: #fff; border: 1px solid #d6dce4; border-radius: 12px;
+  box-shadow: 0 8px 24px #182b4920; z-index: 6;
+}
+.estimate-tools button { display: block; width: 100%; min-height: 44px; border: 0; background: #fff; border-radius: 8px; font: inherit; cursor: pointer; color: #182b49; }
+.estimate-tools button:hover { background: #f1f4f8; }
+.estimate-history { margin-bottom: 12px; }
+.estimate-history summary::after { content: " +"; margin-left: auto; }
+.estimate-history[open] summary::after { content: " −"; }
+.estimate-history .chat-thread { padding: 8px 0; }
+.estimate-progress-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.estimate-modal-body { scroll-padding: 8px; }
+.chat-body, .chat-layout, .address-group, .address-input-row { min-width: 0; }
+.estimate-shell input, .estimate-shell select { min-width: 0; width: 100%; box-sizing: border-box; }
+.estimate-shell .check input { flex: 0 0 20px; }
+.estimate-shell .check { min-height: 44px; }
+.bot-bubble { max-width: 100%; box-shadow: none; }
+.user-bubble { background: #e9edf3; color: #182b49; box-shadow: none; }
+.choice-row { width: 100%; padding: 0; gap: 8px; }
+.choice-row button { min-height: 48px; background: #fff; border-color: #c6ced9; flex-wrap: wrap; position: relative; padding: 12px 16px; }
+.choice-row button::before { content: none; }
+.choice-row button > span { display: block; flex-basis: 100%; color: #596579; font-size: .82rem; font-weight: 400; line-height: 1.5; }
+.choice-row button[aria-pressed="true"] { background: #fff0eb; border: 2px solid #c34b32; color: #8f321f; padding: 11px 15px; }
+.choice-row button[aria-pressed="true"] > span { color: #743c30; }
+.chat-follow { grid-template-columns: 1fr; }
+.chat-follow > .chat-mascot { display: none; }
+.chat-follow > .choice-row { grid-column: 1; }
+.field-feedback:empty { display: none; }
+.estimate-review { padding: 14px; border: 1px solid #d6dce4; border-radius: 12px; background: #fff; }
+.estimate-review h3 { margin: 0; font-size: 1rem; }
+.estimate-review > p { font-size: .82rem; color: #596579; margin: 6px 0; }
+#review-conditions > div { display: flex; align-items: center; gap: 12px; border-top: 1px solid #edf0f4; padding: 8px 0; }
+#review-conditions p { display: grid; gap: 4px; flex: 1; min-width: 0; margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+#review-conditions strong { font-size: .8rem; color: #596579; }
+#review-conditions button { flex: 0 0 48px; min-height: 44px; border: 1px solid #d6dce4; background: #fff; border-radius: 8px; color: #182b49; font: inherit; cursor: pointer; }
+.estimate-footer .form-actions { display: flex; flex-wrap: nowrap; }
+.estimate-footer .form-actions [data-action="next"] { flex: 1; background: #bd4028; color: #fff; }
+.estimate-footer .form-actions [data-action="back"] { background: #edf0f4; }
+.estimate-stepper li.is-active span, .estimate-stepper li.is-done span { background: #bd4028; border-color: #bd4028; color: #fff; }
+.estimate-shell button:focus-visible, .estimate-shell summary:focus-visible { outline: 3px solid #182b49; outline-offset: 3px; }
+.estimate-stepper [role="button"] { cursor: pointer; min-height: 44px; }
+.estimate-stepper [role="button"]:focus-visible { outline: 2px solid #182b49; outline-offset: 2px; border-radius: 6px; }
+@media (max-width: 700px) {
+  dialog.estimate-modal {
+    padding: max(8px, env(safe-area-inset-top)) 12px max(8px, env(safe-area-inset-bottom));
+    height: min(100dvh, var(--estimate-viewport-height, 100dvh));
+    max-height: min(100dvh, var(--estimate-viewport-height, 100dvh));
+    margin: 0; top: var(--estimate-viewport-top, 0px);
+  }
+  dialog.estimate-modal form { gap: 8px; }
+  .estimate-sticky { padding: 8px 12px 10px; gap: 6px; }
+  .estimate-modal-head { gap: 4px; }
+  .estimate-modal-head h2 { font-size: 1rem; }
+  .estimate-modal-head [data-action="close-estimate"] { min-height: 44px; padding: 0 8px; }
+  .estimate-modal-body { padding: 4px 0 8px; }
+  .estimate-footer { padding: 10px; }
+  .chat-layout { grid-template-columns: 32px minmax(0, 1fr); gap: 4px 8px; }
+  .chat-layout > .chat-mascot { width: 32px; height: 32px; }
+  .chat-layout > .chat-body { display: contents; }
+  .chat-layout > .chat-body > * { grid-column: 1 / -1; }
+  .chat-layout > .chat-body > .bot-bubble:first-child { grid-column: 2; }
+  .chat-layout > .chat-body > :not(.bot-bubble) { margin-top: 8px; }
+  .estimate-shell .address-group label { gap: 4px; }
+  .address-group label span { display: inline; }
+  .form-actions button { padding: 0 18px; }
 }
