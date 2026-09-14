@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,10 @@ import { listEstimateVersions } from "../src/estimates.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
-const line = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env"), "utf8").split(/\r?\n/).find((value) => value.startsWith("DATABASE_URL="));
+const envPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env");
+const line = existsSync(envPath)
+  ? readFileSync(envPath, "utf8").split(/\r?\n/).find((value) => value.startsWith("DATABASE_URL="))
+  : null;
 const databaseUrl = process.env.TEST_DATABASE_URL || line?.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
 
 integration("preserves estimate versions and prevents duplicate bookings", async (t) => {

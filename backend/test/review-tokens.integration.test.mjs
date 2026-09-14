@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,10 @@ import pg from "pg";
 import { createReviewAttachmentUpload, getFeaturedReviews, getPublicReviewAttachment, getPublicReviewDetail, issueReviewToken, listPublicReviews, replaceFeaturedReviews, resolveReviewToken, revokeReviewToken, submitReview, updateReviewStatus, withdrawReviewPublicationConsent } from "../src/reviews.mjs";
 import { runMigrations } from "../src/migrate.mjs";
 const integration = process.env.RUN_DB_INTEGRATION === "1" ? test : test.skip;
-const line = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env"), "utf8").split(/\r?\n/).find((v) => v.startsWith("DATABASE_URL="));
+const envPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env");
+const line = existsSync(envPath)
+  ? readFileSync(envPath, "utf8").split(/\r?\n/).find((v) => v.startsWith("DATABASE_URL="))
+  : null;
 const databaseUrl = process.env.TEST_DATABASE_URL || line?.slice(13).replace(/^"|"$/g, "");
 integration("issues an opaque token only for a completed booking and rejects it after revocation", async (t) => {
   const schema=`backend_test_${randomUUID().replaceAll("-","")}`; const client=new pg.Client({connectionString:databaseUrl}); await client.connect(); await client.query(`CREATE SCHEMA "${schema}"`); await client.query(`SET search_path TO "${schema}"`); await runMigrations(client); t.after(async()=>{await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await client.end();});

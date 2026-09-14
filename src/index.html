@@ -219,6 +219,7 @@
                     <input id="move-date-input" name="moveDate" type="date" required class="native-date-hidden" tabindex="-1" aria-hidden="true">
                   </div>
                   <span class="date-badge" id="date-badge" aria-live="polite" hidden></span>
+                  <p class="field-feedback" id="move-date-error" data-error-for="moveDate" aria-live="polite"></p>
                 </div>
                 <label class="choice-source"><input name="dateUnknown" type="checkbox"> 날짜는 아직 정해지지 않았어요.</label>
               </div>
@@ -231,6 +232,15 @@
               <div class="chat-body">
                 <p class="bot-bubble">상담을 위해 이름과 연락처만 남겨주세요.</p>
                 <div id="contact-fields" class="chat-body">
+                <div class="photo-upload">
+                  <p class="photo-title">옮기실 물건들의 사진을 올려주세요. <span>(선택)</span></p>
+                  <p class="photo-hint">물건 하나하나를 찍지 않아도 괜찮아요. 조금 떨어져서 공간 전체와 짐이 보이도록 편하게 찍어주세요.</p>
+                  <p class="photo-hint photo-example">예: 방 3개(각 방), 거실, 세탁실, 부엌, 팬트리 — 해당하는 공간만 찍으면 됩니다.</p>
+                  <input type="file" id="move-photos" accept="image/*,.heic,.heif" multiple hidden>
+                  <button type="button" class="photo-add" data-photo-add>사진 추가</button>
+                  <ul class="photo-list" id="photo-list" aria-live="polite"></ul>
+                  <p class="field-feedback" id="photo-error" data-error-for="photos" aria-live="polite"></p>
+                </div>
                 <label>이름<input name="name" required autocomplete="name" aria-describedby="name-error"></label>
                 <p class="field-feedback" id="name-error" data-error-for="name" aria-live="polite"></p>
                 <label>휴대폰 번호<input name="phone" type="tel" required maxlength="13" inputmode="tel" autocomplete="tel" pattern="01[0-9]-\d{3,4}-\d{4}" placeholder="010-1234-5678" title="휴대폰 번호를 숫자와 하이픈으로 입력해주세요." aria-describedby="phone-error"></label>

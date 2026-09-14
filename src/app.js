@@ -122,6 +122,159 @@ if (phoneInput) {
   });
 }
 
+const PHOTO_MAX_COUNT = 10;
+const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+const PHOTO_ACCEPT = /^image\//;
+const photoInput = form.querySelector("#move-photos");
+const photoList = form.querySelector("#photo-list");
+const photoFeedback = form.querySelector('[data-error-for="photos"]');
+const photos = [];
+let photoSeq = 0;
+
+const setPhotoError = (message) => {
+  if (photoFeedback) photoFeedback.textContent = message || "";
+};
+
+const renderPhotos = () => {
+  if (!photoList) return;
+  photoList.replaceChildren(...photos.map((photo) => {
+    const li = document.createElement("li");
+    li.className = "photo-item";
+    li.dataset.photoKey = photo.key;
+    if (photo.status === "error") li.classList.add("is-error");
+    if (photo.url) {
+      const img = document.createElement("img");
+      img.src = photo.url;
+      img.alt = photo.file.name;
+      img.loading = "lazy";
+      img.decoding = "async";
+      li.append(img);
+    }
+    const meta = document.createElement("p");
+    meta.className = "photo-meta";
+    const name = document.createElement("span");
+    name.className = "photo-name";
+    name.textContent = photo.file.name;
+    const state = document.createElement("span");
+    state.className = "photo-state";
+    state.textContent = photo.status === "uploading"
+      ? "업로드 중…"
+      : photo.status === "error" ? "실패" : "완료";
+    meta.append(name, state);
+    const actions = document.createElement("div");
+    actions.className = "photo-actions";
+    if (photo.status === "error") {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.dataset.photoRetry = photo.key;
+      retry.textContent = "재시도";
+      actions.append(retry);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.dataset.photoRemove = photo.key;
+    remove.textContent = "삭제";
+    remove.setAttribute("aria-label", `${photo.file.name} 삭제`);
+    actions.append(remove);
+    li.append(meta, actions);
+    return li;
+  }));
+};
+
+const uploadPhoto = async (photo) => {
+  photo.status = "uploading";
+  renderPhotos();
+  try {
+    const response = await fetch("/api/photos", {
+      method: "POST",
+      headers: { "content-type": photo.file.type || "application/octet-stream" },
+      body: photo.file,
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.photoId) throw new Error("upload_failed");
+    photo.status = "done";
+    photo.photoId = body.photoId;
+    setPhotoError("");
+  } catch {
+    photo.status = "error";
+    photo.error = "사진 업로드에 실패했습니다.";
+  }
+  renderPhotos();
+};
+
+const addPhotos = (files) => {
+  const accepted = [];
+  for (const file of files) {
+    if (photos.length + accepted.length >= PHOTO_MAX_COUNT) {
+      setPhotoError(`사진은 최대 ${PHOTO_MAX_COUNT}장까지 올릴 수 있습니다.`);
+      break;
+    }
+    const isImage = PHOTO_ACCEPT.test(file.type) || /\.(heic|heif)$/i.test(file.name);
+    if (!isImage) {
+      setPhotoError("이미지 파일만 올릴 수 있습니다.");
+      continue;
+    }
+    if (file.size > PHOTO_MAX_BYTES) {
+      setPhotoError("사진 한 장은 10MB 이하로 올려주세요.");
+      continue;
+    }
+    const photo = {
+      key: `p${++photoSeq}`,
+      file,
+      url: URL.createObjectURL(file),
+      status: "uploading",
+      photoId: null,
+    };
+    photos.push(photo);
+    accepted.push(photo);
+  }
+  renderPhotos();
+  accepted.forEach(uploadPhoto);
+};
+
+const removePhoto = (key) => {
+  const index = photos.findIndex((p) => p.key === key);
+  if (index < 0) return;
+  const [photo] = photos.splice(index, 1);
+  if (photo.url) URL.revokeObjectURL(photo.url);
+  if (photo.photoId) {
+    fetch(`/api/photos/${photo.photoId}`, { method: "DELETE" }).catch(() => {});
+  }
+  renderPhotos();
+};
+
+const clearPhotos = () => {
+  photos.forEach((photo) => {
+    if (photo.url) URL.revokeObjectURL(photo.url);
+    if (photo.photoId) {
+      fetch(`/api/photos/${photo.photoId}`, { method: "DELETE" }).catch(() => {});
+    }
+  });
+  photos.length = 0;
+  setPhotoError("");
+  renderPhotos();
+};
+
+const pendingPhotos = () => photos.filter((p) => p.status === "uploading").length;
+const failedPhotos = () => photos.filter((p) => p.status === "error").length;
+const uploadedPhotoIds = () => photos.filter((p) => p.status === "done" && p.photoId).map((p) => p.photoId);
+
+const releasePhotos = () => {
+  photos.forEach((photo) => {
+    if (photo.url) URL.revokeObjectURL(photo.url);
+  });
+  photos.length = 0;
+  setPhotoError("");
+  renderPhotos();
+};
+
+if (photoInput) {
+  photoInput.addEventListener("change", () => {
+    addPhotos([...photoInput.files]);
+    photoInput.value = "";
+  });
+}
+
 const sizeFollow = form.querySelector('[data-follow="moveSize"]');
 const dateFollow = form.querySelector('[data-follow="moveDate"]');
 const chatThread = document.querySelector("#chat-thread");
@@ -336,6 +489,8 @@ const clearFieldErrors = () => fieldsForCurrentStep().forEach(clearFieldError);
 const fieldErrorMessages = {
   name: "이름을 입력해주세요.",
   phone: "휴대폰 번호를 010-1234-5678 형식으로 입력해주세요.",
+  consent: "개인정보 수집 동의가 필요합니다.",
+  moveDate: "이사 날짜를 선택하거나 '아직 미정이에요'를 눌러주세요.",
 };
 const setFieldError = (field, message) => {
   if (!field) return;
@@ -395,6 +550,7 @@ const buildEstimatePayload = () => ({
   name: String(form.elements.name.value || "").trim(),
   phone: String(form.elements.phone.value || "").replace(/\D/g, ""),
   consentVersion: CONSENT_VERSION,
+  photoIds: uploadedPhotoIds(),
 });
 
 const hashEstimatePayload = (payload) => {
@@ -478,6 +634,7 @@ const submitEstimate = async () => {
       currentReceiptNumber = body.estimateId;
       lastEstimate = body;
       clearDraft();
+      releasePhotos();
       advanceStep();
       return;
     }
@@ -623,6 +780,7 @@ const renderReview = () => {
     ["출발지", joinAddress(form.elements.origin.value, form.elements.originDetail.value), 1],
     ["도착지", joinAddress(form.elements.destination.value, form.elements.destinationDetail.value), 1],
     ["일정", dateUnknown.checked ? "날짜 미정" : formatDateWithDay(dateInput.value), 2],
+    ["사진", photos.length ? `${photos.length}장 등록` : "없음", 3],
     ["연락처", `${form.elements.name.value} · ${form.elements.phone.value}`, 3],
   ];
   review.replaceChildren(...rows.map(([label, value, step]) => {
@@ -737,7 +895,38 @@ const render = ({ focusStep = false } = {}) => {
   }
 };
 
-const findInvalidField = () => fieldsForCurrentStep().find((field) => !field.checkValidity());
+const validateCurrentStep = () => {
+  const problems = [];
+  const fail = (field, message, focusEl) => problems.push({ field, message, focusEl: focusEl || field });
+  if (current === 0) {
+    if (!form.elements.moveType.value) fail(form.elements.moveType, "이사 유형을 선택해주세요.", typeChoices?.querySelector("button"));
+    if (!form.elements.moveSize.value) fail(form.elements.moveSize, "짐 규모를 선택해주세요.", sizeFollow?.querySelector("button"));
+  } else if (current === 1) {
+    if (!form.elements.origin.value.trim()) fail(form.elements.origin, "출발지 주소를 검색해 선택해주세요.");
+    if (!form.elements.destination.value.trim()) fail(form.elements.destination, "도착지 주소를 검색해 선택해주세요.");
+  } else if (current === 2) {
+    if (!dateUnknown.checked && !dateInput.value) fail(dateInput, fieldErrorMessages.moveDate, dateDisplay);
+  } else if (current === 3) {
+    [form.elements.name, form.elements.phone, form.elements.consent].forEach((field) => {
+      if (field && !field.checkValidity()) fail(field, fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.");
+    });
+    if (pendingPhotos()) fail(null, "사진 업로드가 끝날 때까지 잠시 기다려주세요.", photoList);
+    if (failedPhotos()) fail(null, "업로드에 실패한 사진이 있습니다. 재시도하거나 삭제해주세요.", photoList);
+  }
+  return problems;
+};
+
+const reportStepProblems = (problems) => {
+  problems.forEach(({ field, message }) => {
+    if (field) setFieldError(field, message);
+  });
+  error.textContent = problems.length === 1
+    ? problems[0].message
+    : problems.map((p) => p.message).join(" ");
+  setStatus("입력하지 않은 항목이 있습니다. 표시된 항목을 확인해주세요.", "error");
+  problems[0]?.focusEl?.focus?.({ preventScroll: true });
+  problems[0]?.focusEl?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+};
 
 const selectedAddress = (data) => {
   if (data.userSelectedType === "R" && data.roadAddress) return data.roadAddress;
@@ -909,13 +1098,25 @@ form.addEventListener("click", async (event) => {
     if (transitionLocked) return;
     const nextMove = applyChoice(choiceButton);
     if (nextMove === "advance") {
-      const invalidField = findInvalidField();
-      if (invalidField) {
-        fieldsForCurrentStep().filter((field) => !field.checkValidity()).forEach(markFieldInvalid);
-        error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
+      const problems = validateCurrentStep();
+      if (problems.length) {
+        reportStepProblems(problems);
         return;
       }
       advanceStep();
+    }
+    return;
+  }
+
+  const photoButton = event.target.closest("[data-photo-add],[data-photo-remove],[data-photo-retry]");
+  if (photoButton && form.contains(photoButton)) {
+    if (photoButton.dataset.photoAdd !== undefined) {
+      photoInput?.click();
+    } else if (photoButton.dataset.photoRemove) {
+      removePhoto(photoButton.dataset.photoRemove);
+    } else if (photoButton.dataset.photoRetry) {
+      const photo = photos.find((p) => p.key === photoButton.dataset.photoRetry);
+      if (photo) uploadPhoto(photo);
     }
     return;
   }
@@ -958,6 +1159,7 @@ form.addEventListener("click", async (event) => {
     if (!confirmed) return;
     form.reset();
     clearDraft();
+    clearPhotos();
     currentReceiptNumber = "";
     lastEstimate = null;
     datePromptAnswered = false;
@@ -977,12 +1179,9 @@ form.addEventListener("click", async (event) => {
     return;
   }
 
-  const invalidField = findInvalidField();
-  if (invalidField) {
-    fieldsForCurrentStep().filter((field) => !field.checkValidity()).forEach(markFieldInvalid);
-    error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
-    setStatus("입력하지 않은 항목이 있습니다. 표시된 항목을 확인해주세요.", "error");
-    invalidField.focus();
+  const problems = validateCurrentStep();
+  if (problems.length) {
+    reportStepProblems(problems);
     return;
   }
 
@@ -1078,7 +1277,7 @@ window.addEventListener("scroll", syncScrollChrome, { passive: true });
 window.MovingEstimate = {
   getState: () => Object.fromEntries(new FormData(form)),
   goToStep: (step) => { current = Math.max(0, Math.min(4, step - 1)); render(); },
-  reset: () => { form.reset(); datePromptAnswered = false; current = 0; render(); },
+  reset: () => { form.reset(); clearPhotos(); datePromptAnswered = false; current = 0; render(); },
 };
 
 import("./work-cases.mjs").then(({ recentWorkCases }) => {

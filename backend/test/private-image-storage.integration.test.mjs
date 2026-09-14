@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ const integration = process.env.RUN_STORAGE_INTEGRATION === "1" ? test : test.sk
 
 function environment() {
   const envPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env");
-  const values = readFileSync(envPath, "utf8").split(/\r?\n/).flatMap((line) => {
+  const values = existsSync(envPath) ? readFileSync(envPath, "utf8") : "".split(/\r?\n/).flatMap((line) => {
     const index = line.indexOf("=");
     return index > 0 && !line.startsWith("#") ? [[line.slice(0, index), line.slice(index + 1).replace(/^"|"$/g, "")]] : [];
   });
