@@ -654,3 +654,25 @@ test("local static server maps extensionless public routes to HTML files", async
   assert.match(local, /\\\/reviews\\\/\[A-Za-z0-9-\]\+/);
   assert.match(local, /\\\/services\\\/\[A-Za-z0-9-\]\+/);
 });
+
+test("trust bar reports three unverified operating facts with an explicit as-of date", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+
+  assert.match(html, /aria-label="운영 검증 상태"/);
+  for (const item of ["운송 허가", "적재물 보험", "보상 기준"]) assert.match(html, new RegExp(item));
+  assert.equal((html.match(/class="proof-status"/g) || []).length, 3);
+  assert.match(html, /상태 기준일 2026\.09\.14/);
+  assert.match(html, /확인되지 않은 허가·보험·보상 조건은 보장으로 표시하지 않습니다/);
+});
+
+test("Kakao consultation widget keeps an honest fallback into the saved web estimate", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(html, /<details class="consult-widget">/);
+  assert.match(html, /카카오 채널 URL이 확인되지 않아/);
+  assert.match(html, /href="#estimate-flow">웹 견적 이어가기<\/a>/);
+  assert.doesNotMatch(html, /pf\.kakao\.com|open\.kakao\.com/);
+  assert.match(css, /\.consult-widget summary \{[^}]*min-height: 48px/);
+  assert.match(css, /body\.modal-open \.consult-widget \{ display: none; \}/);
+});
