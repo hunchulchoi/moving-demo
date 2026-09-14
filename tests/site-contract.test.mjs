@@ -141,7 +141,11 @@ test("landing explains the moving decision before asking for contact details", a
     assert.match(html, new RegExp(heading));
   }
 
+  assert.match(html, /class="header-cta" href="#estimate-flow"/);
   assert.match(html, /href="#estimate-flow"[^>]*>이사 견적 시작하기/);
+  const hero = html.match(/<section class="hero"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(hero, "expected a hero section");
+  assert.doesNotMatch(hero, /이사 견적 시작하기|button-primary/);
 });
 
 test("estimate flow gathers conditions before contact information", async () => {
@@ -276,7 +280,10 @@ test("production build exposes only the real public URL to search crawlers", asy
   assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/privacy\.html<\/loc>/);
   assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/about\.html<\/loc>/);
   assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/terms\.html<\/loc>/);
-  assert.doesNotMatch(sitemap, /강남|service|review/i);
+  assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/reviews<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/notices<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/ongim\.devfor\.link\/services\/studio<\/loc>/);
+  assert.doesNotMatch(sitemap, /강남/);
 });
 
 test("production build versions stylesheet and script URLs to avoid stale CDN assets", async () => {
@@ -368,6 +375,8 @@ test("landing footer and estimate consent expose the privacy policy", async () =
 
   assert.ok(footer, "expected a site footer");
   assert.match(footer, /href="about\.html">회사 소개<\/a>/);
+  assert.match(footer, /href="\/reviews">후기<\/a>/);
+  assert.match(footer, /href="\/notices">공지<\/a>/);
   assert.match(footer, /href="terms\.html">이용약관<\/a>/);
   assert.match(footer, /href="privacy\.html">개인정보 처리방침<\/a>/);
   assert.ok(consentStep, "expected a contact and consent step");
@@ -434,6 +443,8 @@ test("about page introduces the service and history without unverified claims", 
   assert.doesNotMatch(html, /사업자등록/);
   assert.doesNotMatch(html, /보험금|보장액/);
   assert.match(html, /href="about\.html" aria-current="page">회사 소개<\/a>/);
+  assert.match(html, /href="\/reviews">후기<\/a>/);
+  assert.match(html, /href="\/notices">공지<\/a>/);
   assert.match(html, /href="terms\.html">이용약관<\/a>/);
   assert.match(html, /href="\/#estimate-flow"/);
 });
@@ -451,6 +462,8 @@ test("terms page publishes service rules separately from the privacy policy", as
   assert.match(html, /privacy\.html/);
   assert.doesNotMatch(html, /사업자등록/);
   assert.match(html, /href="terms\.html" aria-current="page">이용약관<\/a>/);
+  assert.match(html, /href="\/reviews">후기<\/a>/);
+  assert.match(html, /href="\/notices">공지<\/a>/);
   assert.match(html, /href="privacy\.html">개인정보 처리방침<\/a>/);
 });
 
@@ -471,4 +484,127 @@ test("production build versions about and terms stylesheets", async () => {
     assert.match(output, /href="styles\.css\?v=[a-f0-9]{12}"/);
     assert.doesNotMatch(output, /__ASSET_VERSION__/);
   }
+});
+
+test("reviews page lists demo work cases with date area service and verification metadata", async () => {
+  const html = await readFile(new URL("../src/reviews.html", import.meta.url), "utf8");
+
+  assert.match(html, /<title>후기·작업 사례 \| 옮김<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/ongim\.devfor\.link\/reviews"/);
+  assert.match(html, /property="og:url" content="https:\/\/ongim\.devfor\.link\/reviews"/);
+  assert.match(html, /데모 콘텐츠/);
+  assert.match(html, /고객 후기/);
+  assert.match(html, /href="\/reviews\/family"/);
+  assert.match(html, /서울 성동구 → 경기 하남시/);
+  assert.match(html, /가정 이사/);
+  assert.doesNotMatch(html, /★★|별점 4|평점 4|보험금/);
+  assert.match(html, /href="\/reviews" aria-current="page">후기<\/a>/);
+  assert.match(html, /href="\/notices">공지<\/a>/);
+  assert.match(html, /header-cta" href="\/#estimate-flow"/);
+});
+
+test("review detail pages publish readable metadata without inventing testimonials", async () => {
+  const html = await readFile(new URL("../src/reviews/family.html", import.meta.url), "utf8");
+
+  assert.match(html, /<link rel="canonical" href="https:\/\/ongim\.devfor\.link\/reviews\/family"/);
+  assert.match(html, /2026\.09\.10/);
+  assert.match(html, /서울 성동구 → 경기 하남시/);
+  assert.match(html, /가정 이사/);
+  assert.match(html, /데모 콘텐츠/);
+  assert.match(html, /고객 후기가 아니라/);
+  assert.match(html, /href="\.\.\/styles\.css\?v=__ASSET_VERSION__"/);
+  assert.match(html, /header-cta" href="\/#estimate-flow"/);
+});
+
+test("notices page shows an honest empty state without fake notices", async () => {
+  const html = await readFile(new URL("../src/notices.html", import.meta.url), "utf8");
+
+  assert.match(html, /<title>공지 \| 옮김<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/ongim\.devfor\.link\/notices"/);
+  assert.match(html, /등록된 공지가 없습니다/);
+  assert.match(html, /class="empty-state"/);
+  assert.doesNotMatch(html, /임시 공지|테스트 공지|Lorem/);
+  assert.match(html, /href="\/notices" aria-current="page">공지<\/a>/);
+  assert.match(html, /header-cta" href="\/#estimate-flow"/);
+});
+
+test("service detail pages explain scope process price factors and FAQ", async () => {
+  for (const [slug, title] of [
+    ["studio", "원룸·소형 이사"],
+    ["family", "가정 이사"],
+    ["storage", "보관 이사"],
+    ["office", "소형 사무실 이사"],
+  ]) {
+    const html = await readFile(new URL(`../src/services/${slug}.html`, import.meta.url), "utf8");
+    assert.match(html, new RegExp(`<title>${title} \\| 옮김</title>`));
+    assert.match(html, new RegExp(`canonical" href="https://ongim\\.devfor\\.link/services/${slug}"`));
+    for (const heading of ["적합한 상황", "서비스 범위", "가격에 영향을 주는 조건", "이용 절차", "자주 묻는 질문"]) {
+      assert.match(html, new RegExp(heading));
+    }
+    assert.match(html, /href="\/#estimate-flow"/);
+    assert.doesNotMatch(html, /보험금|보장액|인증서|고객만족도/);
+  }
+});
+
+test("landing service cards link to service detail pages", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+
+  assert.match(html, /href="\/services\/studio">자세히 보기<\/a>/);
+  assert.match(html, /href="\/services\/family">자세히 보기<\/a>/);
+  assert.match(html, /href="\/services\/storage">자세히 보기<\/a>/);
+  assert.match(html, /href="\/services\/office">자세히 보기<\/a>/);
+});
+
+test("page background uses ivory while estimate chat keeps lilac white and yellow surfaces", async () => {
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(css, /--ivory:\s*#fffff0/i);
+  assert.match(css, /body \{[^}]*background:\s*var\(--ivory\)/);
+  assert.doesNotMatch(css, /body \{[^}]*radial-gradient/);
+  assert.match(css, /dialog\.estimate-modal \{[^}]*background:\s*#ede7f6/);
+  assert.match(css, /\.bot-bubble \{[^}]*background:\s*#fff/);
+  assert.match(css, /\.user-bubble \{[^}]*background:\s*#fee500/);
+  assert.match(css, /\.choice-row button::before \{[^}]*counter\(choice\)/);
+});
+
+test("deployment caches reviews notices and service HTML briefly", async () => {
+  const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
+
+  for (const path of ["reviews", "notices"]) {
+    const htmlLocation = nginx.match(new RegExp(`location = \\/${path}\\.html \\{([\\s\\S]*?)\\n  \\}`))?.[1];
+    const prettyLocation = nginx.match(new RegExp(`location = \\/${path} \\{([\\s\\S]*?)\\n  \\}`))?.[1];
+    assert.ok(htmlLocation, `expected a dedicated /${path}.html cache policy`);
+    assert.ok(prettyLocation, `expected a dedicated /${path} route`);
+    assert.match(htmlLocation, /expires 5m/);
+    assert.match(prettyLocation, /expires 5m/);
+    assert.match(prettyLocation, new RegExp(`try_files /${path}\\.html =404`));
+  }
+  assert.match(nginx, /location ~ \^\/reviews\/\(\[A-Za-z0-9-\]\+\)\$ \{[\s\S]*?try_files \/reviews\/\$1\.html =404/);
+  assert.match(nginx, /location ~ \^\/services\/\(\[A-Za-z0-9-\]\+\)\$ \{[\s\S]*?try_files \/services\/\$1\.html =404/);
+});
+
+test("production build versions reviews notices and nested page stylesheets", async () => {
+  for (const file of ["reviews.html", "notices.html", "reviews/family.html", "services/studio.html"]) {
+    const output = await readFile(new URL(`../dist/${file}`, import.meta.url), "utf8");
+    assert.match(output, /href="(?:\.\.\/)?styles\.css\?v=[a-f0-9]{12}"/);
+    assert.doesNotMatch(output, /__ASSET_VERSION__/);
+  }
+});
+
+test("work case cards expose date area service type and verification metadata", async () => {
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(app, /\$\{item\.date\} · \$\{item\.area\} · \$\{item\.service\}/);
+  assert.match(app, /case-verification/);
+  assert.match(app, /item\.verification/);
+  assert.match(app, /`\/reviews\/\$\{item\.id\}`/);
+});
+
+test("local static server maps extensionless public routes to HTML files", async () => {
+  const local = await readFile(new URL("../scripts/local.mjs", import.meta.url), "utf8");
+
+  assert.match(local, /"\/reviews": "\/reviews\.html"/);
+  assert.match(local, /"\/notices": "\/notices\.html"/);
+  assert.match(local, /\\\/reviews\\\/\[A-Za-z0-9-\]\+/);
+  assert.match(local, /\\\/services\\\/\[A-Za-z0-9-\]\+/);
 });

@@ -1351,15 +1351,26 @@ import("./work-cases.mjs").then(({ recentWorkCases }) => {
     }
     const body = document.createElement("div");
     body.className = "case-body";
-    const meta = document.createElement("p"); meta.className = "case-meta"; meta.textContent = `${item.date} · ${item.area}`;
-    const service = document.createElement("span"); service.className = "case-service"; service.textContent = item.service;
-    const title = document.createElement("h3"); title.textContent = item.title;
+    const meta = document.createElement("p"); meta.className = "case-meta";
+    meta.textContent = `${item.date} · ${item.area} · ${item.service}`;
+    const verification = document.createElement("span");
+    verification.className = "case-verification";
+    verification.textContent = item.verification || "데모 콘텐츠";
+    const title = document.createElement("h3");
+    if (item.id) {
+      const link = document.createElement("a");
+      link.href = `/reviews/${item.id}`;
+      link.textContent = item.title;
+      title.append(link);
+    } else {
+      title.textContent = item.title;
+    }
     const detail = document.createElement("p"); detail.className = "case-detail"; detail.textContent = item.detail;
     const footer = document.createElement("div"); footer.className = "case-footer";
     const tag = document.createElement("span"); tag.className = "case-tag"; tag.textContent = item.tag;
     const demo = document.createElement("span"); demo.className = "case-demo"; demo.textContent = "데모 사례";
     footer.append(tag, demo);
-    body.append(meta, service, title, detail, footer);
+    body.append(meta, verification, title, detail, footer);
     card.append(body);
     return card;
   });

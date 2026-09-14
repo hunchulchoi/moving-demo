@@ -143,7 +143,17 @@ createServer((req, res) => {
     return;
   }
 
-  const fp = join(dist, url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname));
+  const pathname = decodeURIComponent(url.pathname);
+  const extensionless = {
+    "/reviews": "/reviews.html",
+    "/notices": "/notices.html",
+  };
+  let resolvedPath = pathname === "/" ? "/index.html" : pathname;
+  if (extensionless[resolvedPath]) resolvedPath = extensionless[resolvedPath];
+  else if (/^\/reviews\/[A-Za-z0-9-]+$/.test(resolvedPath)) resolvedPath = `${resolvedPath}.html`;
+  else if (/^\/services\/[A-Za-z0-9-]+$/.test(resolvedPath)) resolvedPath = `${resolvedPath}.html`;
+
+  const fp = join(dist, resolvedPath);
   if (fp !== dist && !fp.startsWith(dist + sep)) {
     res.writeHead(403);
     return res.end();

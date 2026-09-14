@@ -7,11 +7,23 @@ test("provides complete demo content for the recent work case section", async ()
   assert.equal(recentWorkCases.length, 6);
   for (const item of recentWorkCases) {
     assert.equal(
-      [item.date, item.area, item.service, item.title, item.detail, item.tag, item.image, item.imageAlt].every(
-        (value) => typeof value === "string" && value.length > 0
-      ),
+      [
+        item.id,
+        item.date,
+        item.area,
+        item.service,
+        item.title,
+        item.detail,
+        item.tag,
+        item.verification,
+        item.verificationNote,
+        item.image,
+        item.imageAlt,
+      ].every((value) => typeof value === "string" && value.length > 0),
       true
     );
+    assert.match(item.id, /^[a-z]+$/);
+    assert.match(item.verification, /데모/);
     assert.match(item.image, /^\/cases\/case-[a-z]+\.webp$/);
     const fileStat = await stat(new URL(`../public${item.image}`, import.meta.url));
     assert.ok(fileStat.size > 0);

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node scripts/build.mjs && node --test",
+    "test": "node scripts/build.mjs && node --test tests/*.mjs",
     "build": "node scripts/build.mjs",
     "local": "node scripts/build.mjs && node scripts/local.mjs"
   }
