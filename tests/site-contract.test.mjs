@@ -215,7 +215,7 @@ test("estimate completion promises review before a price is sent", async () => {
 
   assert.match(html, /접수해주신 내용을 저희가 확인한 뒤, 남겨주신 연락처로 견적금액을 보내드리겠습니다/);
   assert.match(html, /견적 확인 중/);
-  assert.match(html, /견적금액은 입력하신 이사 조건과 사진을 담당자가 확인한 뒤 안내/);
+  assert.match(html, /접수하신 순서대로 내용을 확인하고, 확인이 끝나는 대로 견적금액을 안내/);
 });
 
 test("photo upload exposes policy, thumbnail fallback, enlarged preview, delete, and retry", async () => {

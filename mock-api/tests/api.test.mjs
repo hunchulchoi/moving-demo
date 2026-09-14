@@ -167,6 +167,7 @@ test("POST /api/estimates creates estimate without echoing phone", async () => {
     assert.equal(body.status, "received");
     assert.equal(body.price, undefined);
     assert.ok(Array.isArray(body.nextSteps));
+    assert.match(body.nextSteps[0], /접수하신 순서대로/);
     assert.equal(body.phone, undefined);
     assert.ok(!JSON.stringify(body).includes("01012345678"));
   });

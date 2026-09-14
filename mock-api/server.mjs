@@ -252,7 +252,7 @@ export function createServer({ store = createStore() } = {}) {
           estimateId: store.nextId(),
           status: "received",
           nextSteps: [
-            "담당자가 입력하신 이사 조건과 사진을 확인합니다",
+            "접수하신 순서대로 담당자가 입력하신 이사 조건과 사진을 확인합니다",
             "확인 후 남겨주신 연락처로 견적금액을 보내드립니다",
             "추가 확인이 필요한 경우 같은 연락처로 안내드립니다",
           ],
