@@ -191,8 +191,6 @@ const syncChatThread = () => {
   const items = buildChatMessages();
   chatThread.replaceChildren();
   items.forEach((item) => appendChat(item.role, item.text));
-  const history = document.querySelector("#estimate-history");
-  history.hidden = !items.length || current === 4;
 };
 
 const scrollLatestPrompt = () => {
@@ -679,7 +677,6 @@ const render = ({ focusStep = false } = {}) => {
   syncDateFlexibility();
   syncChoiceButtons();
   clearFieldErrors();
-  document.querySelector("#estimate-history").open = false;
   if (current === 3) renderReview();
 
   if (current === 4) {
