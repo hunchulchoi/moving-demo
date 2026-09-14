@@ -39,6 +39,7 @@ test("container build includes build-script inputs", async () => {
   assert.match(dockerfile, /COPY \.gitignore \.\//);
   assert.match(dockerfile, /COPY nginx\.conf/);
   assert.match(nginx, /Content-Security-Policy/);
+  assert.match(nginx, /img-src 'self' data: blob:/);
   assert.match(nginx, /X-Frame-Options/);
   assert.match(nginx, /X-Content-Type-Options/);
   assert.match(nginx, /error_page 404 \/404\.html/);
@@ -46,6 +47,14 @@ test("container build includes build-script inputs", async () => {
   assert.match(nginx, /expires 1y/);
   assert.match(nginx, /location = \/index\.html/);
   assert.match(nginx, /expires -1/);
+});
+
+test("production serves extensionless review and service detail routes", async () => {
+  const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
+
+  assert.match(nginx, /location \/reviews\/ \{[\s\S]*?try_files \$uri \$uri\.html =404/);
+  assert.match(nginx, /location \/services\/ \{[\s\S]*?try_files \$uri \$uri\.html =404/);
+  assert.doesNotMatch(nginx, /location \^~ \/(?:reviews|services)\//);
 });
 
 test("landing HTML is briefly cacheable while hashed assets retain their long cache lifetime", async () => {
@@ -212,6 +221,10 @@ test("photo upload exposes policy, thumbnail fallback, enlarged preview, delete,
   assert.match(app, /previewStatus: "loading"/);
   assert.match(app, /photo\.previewStatus = "error"/);
   assert.match(app, /URL\.revokeObjectURL/);
+  assert.match(app, /"x-upload-session": uploadSession/);
+  assert.match(app, /photo\.discarded \|\| !photos\.includes\(photo\)/);
+  assert.match(app, /estimatePreviewRequest/);
+  assert.match(app, /estimateDialog\?\.addEventListener\("cancel"/);
 });
 
 test("postcode selection applies once and focuses detail while date allows direct entry", async () => {
@@ -625,8 +638,8 @@ test("deployment caches reviews notices and service HTML briefly", async () => {
     assert.match(prettyLocation, /expires 5m/);
     assert.match(prettyLocation, new RegExp(`try_files /${path}\\.html =404`));
   }
-  assert.match(nginx, /location ~ \^\/reviews\/\(\[A-Za-z0-9-\]\+\)\$ \{[\s\S]*?try_files \/reviews\/\$1\.html =404/);
-  assert.match(nginx, /location ~ \^\/services\/\(\[A-Za-z0-9-\]\+\)\$ \{[\s\S]*?try_files \/services\/\$1\.html =404/);
+  assert.match(nginx, /location \/reviews\/ \{[\s\S]*?expires 5m;[\s\S]*?try_files \$uri \$uri\.html =404/);
+  assert.match(nginx, /location \/services\/ \{[\s\S]*?expires 5m;[\s\S]*?try_files \$uri \$uri\.html =404/);
 });
 
 test("production build versions reviews notices and nested page stylesheets", async () => {

@@ -17,7 +17,7 @@ function send(res, status, body) {
     "content-type": "application/json; charset=utf-8",
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-headers": "content-type,x-upload-session",
   });
   res.end(payload);
 }
@@ -33,7 +33,12 @@ const PHOTO_MAX_TOTAL_BYTES = 30 * 1024 * 1024;
 const PHOTO_MAX_COUNT = 10;
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
 
-function validatePhotoIds(value, store) {
+function uploadSession(req) {
+  const token = String(req.headers["x-upload-session"] || "");
+  return /^[A-Za-z0-9_-]{16,128}$/.test(token) ? token : null;
+}
+
+function validatePhotoIds(value, store, ownerToken) {
   if (value === undefined) return { photoIds: [] };
   if (!Array.isArray(value)) return { fields: { photoIds: "사진 목록 형식이 올바르지 않습니다." } };
   const photoIds = value.filter((id) => typeof id === "string");
@@ -41,6 +46,9 @@ function validatePhotoIds(value, store) {
   if (photoIds.length > PHOTO_MAX_COUNT) return { fields: { photoIds: "사진은 최대 10장까지 올릴 수 있습니다." } };
   const records = photoIds.map((id) => store.getPhoto(id));
   if (records.some((record) => !record)) return { fields: { photoIds: "업로드되지 않은 사진이 포함되어 있습니다." } };
+  if (photoIds.length && (!ownerToken || records.some((record) => record.ownerToken !== ownerToken || record.linkedTo))) {
+    return { fields: { photoIds: "현재 견적에서 업로드한 미사용 사진만 등록할 수 있습니다." } };
+  }
   const totalBytes = records.reduce((sum, record) => sum + record.size, 0);
   if (totalBytes > PHOTO_MAX_TOTAL_BYTES) return { fields: { photoIds: "사진 전체 용량은 30MB 이하로 올려주세요." } };
   return { photoIds };
@@ -94,7 +102,8 @@ function resolveAddress(id, label) {
     const clean = label.trim().slice(0, 200);
     const known = addresses.find((address) => address.label === clean);
     if (known && !known.serviceable) return known;
-    return { id: `label:${clean}`, label: clean, regionCode: null, serviceable: true };
+    const serviceable = /^(?:서울(?:특별시)?|경기(?:도)?|인천(?:광역시)?)\s/.test(clean);
+    return { id: `label:${clean}`, label: clean, regionCode: null, serviceable };
   }
   return null;
 }
@@ -165,6 +174,11 @@ export function createServer({ store = createStore() } = {}) {
       }
 
       if (req.method === "POST" && url.pathname === "/api/photos") {
+        const ownerToken = uploadSession(req);
+        if (!ownerToken) {
+          sendError(res, 400, "upload_session_required", "사진 업로드 세션이 필요합니다.");
+          return;
+        }
         const contentType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
         const isImage = PHOTO_TYPES.has(contentType);
         if (!isImage) {
@@ -185,14 +199,14 @@ export function createServer({ store = createStore() } = {}) {
           sendError(res, 422, "validation_error", "비어 있는 파일입니다.", { photo: "빈 파일은 올릴 수 없습니다." });
           return;
         }
-        const photo = store.savePhoto({ contentType, size: buffer.length, buffer });
+        const photo = store.savePhoto({ contentType, size: buffer.length, buffer, ownerToken });
         send(res, 201, { photoId: photo.photoId, size: photo.size, contentType: photo.contentType });
         return;
       }
 
       const photoMatch = url.pathname.match(/^\/api\/photos\/(photo_\d+)$/);
       if (req.method === "DELETE" && photoMatch) {
-        if (store.deletePhoto(photoMatch[1])) {
+        if (store.deletePhoto(photoMatch[1], uploadSession(req))) {
           send(res, 204, {});
         } else {
           sendError(res, 404, "not_found", "사진을 찾을 수 없습니다.");
@@ -218,7 +232,8 @@ export function createServer({ store = createStore() } = {}) {
           return;
         }
 
-        const photoCheck = validatePhotoIds(body.photoIds, store);
+        const ownerToken = uploadSession(req);
+        const photoCheck = validatePhotoIds(body.photoIds, store, ownerToken);
         if (photoCheck.fields) {
           sendError(res, 422, "validation_error", "사진 업로드 정책을 확인하세요.", photoCheck.fields);
           return;
@@ -269,7 +284,7 @@ export function createServer({ store = createStore() } = {}) {
             purpose: "이사 견적 및 상담 안내",
           },
         };
-        record._photoIds = store.linkPhotos(photoCheck.photoIds, record.estimateId);
+        record._photoIds = store.linkPhotos(photoCheck.photoIds, record.estimateId, ownerToken);
         record.summary.photoCount = record._photoIds.length;
         store.save(body.idempotencyKey, record, fingerprint);
         send(res, 201, publicEstimate(record));

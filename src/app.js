@@ -190,6 +190,15 @@ const photoPreviewStatus = form.parentElement.querySelector("#photo-preview-stat
 const photos = [];
 let photoSeq = 0;
 let photoPreviewOpener = null;
+const uploadSession = crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(24)), (value) => value.toString(36)).join("");
+const uploadHeaders = (contentType) => ({
+  ...(contentType ? { "content-type": contentType } : {}),
+  "x-upload-session": uploadSession,
+});
+const deleteUploadedPhoto = (photoId) => fetch(`/api/photos/${photoId}`, {
+  method: "DELETE",
+  headers: uploadHeaders(),
+}).catch(() => {});
 
 const setPhotoError = (message) => {
   if (photoFeedback) photoFeedback.textContent = message || "";
@@ -267,14 +276,19 @@ const uploadPhoto = async (photo) => {
   try {
     const response = await fetch("/api/photos", {
       method: "POST",
-      headers: { "content-type": photoContentType(photo.file) },
+      headers: uploadHeaders(photoContentType(photo.file)),
       body: photo.file,
     });
     const body = await response.json().catch(() => null);
     if (!response.ok || !body?.photoId) throw new Error("upload_failed");
+    if (photo.discarded || !photos.includes(photo)) {
+      deleteUploadedPhoto(body.photoId);
+      return;
+    }
     photo.status = "done";
     photo.photoId = body.photoId;
   } catch {
+    if (photo.discarded || !photos.includes(photo)) return;
     photo.status = "error";
     photo.error = "사진 업로드에 실패했습니다.";
   }
@@ -292,6 +306,7 @@ const addPhotos = (files) => {
       status: "uploading",
       previewStatus: "loading",
       photoId: null,
+      discarded: false,
     };
     photos.push(photo);
     return photo;
@@ -333,19 +348,21 @@ const removePhoto = (key) => {
   const index = photos.findIndex((p) => p.key === key);
   if (index < 0) return;
   const [photo] = photos.splice(index, 1);
+  photo.discarded = true;
   closePhotoPreview({ restoreFocus: false });
   if (photo.url) URL.revokeObjectURL(photo.url);
   if (photo.photoId) {
-    fetch(`/api/photos/${photo.photoId}`, { method: "DELETE" }).catch(() => {});
+    deleteUploadedPhoto(photo.photoId);
   }
   renderPhotos();
 };
 
 const clearPhotos = () => {
   photos.forEach((photo) => {
+    photo.discarded = true;
     if (photo.url) URL.revokeObjectURL(photo.url);
     if (photo.photoId) {
-      fetch(`/api/photos/${photo.photoId}`, { method: "DELETE" }).catch(() => {});
+      deleteUploadedPhoto(photo.photoId);
     }
   });
   photos.length = 0;
@@ -685,6 +702,13 @@ const hideEstimateException = () => {
   if (estimateException) estimateException.hidden = true;
 };
 
+let estimatePreviewRequest = 0;
+const invalidateEstimateState = () => {
+  estimatePreviewRequest += 1;
+  if (estimatePreview) estimatePreview.hidden = true;
+  hideEstimateException();
+};
+
 const showEstimateException = (kind, { retryMode = "preview" } = {}) => {
   const detail = ESTIMATE_EXCEPTION_STATES[kind];
   if (!detail || !estimateException) return;
@@ -706,6 +730,9 @@ const showEstimatePreview = (price) => {
 };
 
 const requestEstimatePreview = async () => {
+  const requestId = ++estimatePreviewRequest;
+  if (estimatePreview) estimatePreview.hidden = true;
+  hideEstimateException();
   const conditions = buildEstimateConditions();
   if (!conditions.originLabel || !conditions.destinationLabel) {
     showEstimateException("missing-address");
@@ -719,7 +746,7 @@ const requestEstimatePreview = async () => {
       body: JSON.stringify(conditions),
     });
     const body = await response.json().catch(() => null);
-    if (current !== 3) return;
+    if (requestId !== estimatePreviewRequest || current !== 3) return;
     if (response.ok && body?.price) {
       showEstimatePreview(body.price);
       if (dateUnknown.checked) showEstimateException("date-unset");
@@ -732,11 +759,18 @@ const requestEstimatePreview = async () => {
     else if (body?.error?.fields?.originId || body?.error?.fields?.destinationId) showEstimateException("missing-address");
     else showEstimateException("network-failure");
   } catch {
-    if (current !== 3) return;
+    if (requestId !== estimatePreviewRequest || current !== 3) return;
     estimatePreview.hidden = true;
     showEstimateException("network-failure");
   }
 };
+
+const previewConditionFields = new Set(["moveType", "moveSize", "origin", "originDetail", "destination", "destinationDetail", "moveDate", "dateUnknown"]);
+const invalidateChangedEstimate = (event) => {
+  if (previewConditionFields.has(event.target?.name)) invalidateEstimateState();
+};
+form.addEventListener("input", invalidateChangedEstimate);
+form.addEventListener("change", invalidateChangedEstimate);
 
 const hashEstimatePayload = (payload) => {
   const json = JSON.stringify(payload, Object.keys(payload).sort());
@@ -810,7 +844,7 @@ const submitEstimate = async () => {
     const payload = buildEstimatePayload();
     const response = await fetch("/api/estimates", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-upload-session": uploadSession },
       body: JSON.stringify({ ...payload, idempotencyKey: `est-${hashEstimatePayload(payload)}` }),
     });
     const body = await response.json().catch(() => null);
@@ -1021,7 +1055,7 @@ const render = ({ focusStep = false } = {}) => {
 
   error.textContent = "";
   summaryFallback.hidden = true;
-  if (current !== 3) estimatePreview.hidden = true;
+  if (current !== 3) invalidateEstimateState();
   if (current === 4) hideEstimateException();
   syncDateFlexibility();
   syncChoiceButtons();
@@ -1440,7 +1474,33 @@ photoPreview?.addEventListener("click", (event) => {
 });
 
 photoPreview?.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closePhotoPreview();
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closePhotoPreview();
+    return;
+  }
+  if (event.key === "Tab") {
+    const focusable = [...photoPreview.querySelectorAll("button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex='-1'])")]
+      .filter((element) => !element.hidden);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+});
+
+estimateDialog?.addEventListener("cancel", (event) => {
+  if (!photoPreview?.hidden) {
+    event.preventDefault();
+    closePhotoPreview();
+  }
 });
 
 postcodeDialog.addEventListener("close", () => {

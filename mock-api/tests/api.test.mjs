@@ -5,6 +5,11 @@ import { createServer } from "../server.mjs";
 import { getMoveDateBounds } from "../lib/price.mjs";
 
 const moveDateBounds = getMoveDateBounds();
+const uploadToken = "test-upload-session-0001";
+const uploadHeaders = (contentType = "image/jpeg", token = uploadToken) => ({
+  "content-type": contentType,
+  "x-upload-session": token,
+});
 const shiftISODate = (isoDate, days) => {
   const [year, month, day] = isoDate.split("-").map(Number);
   const shifted = new Date(Date.UTC(year, month - 1, day + days));
@@ -384,14 +389,14 @@ test("POST /api/photos accepts documented formats and rejects unsupported media 
   await withServer(async (base) => {
     const accepted = await fetch(`${base}/api/photos`, {
       method: "POST",
-      headers: { "content-type": "image/webp" },
+      headers: uploadHeaders("image/webp"),
       body: Buffer.from("demo-image"),
     });
     assert.equal(accepted.status, 201);
 
     const unsupported = await fetch(`${base}/api/photos`, {
       method: "POST",
-      headers: { "content-type": "image/svg+xml" },
+      headers: uploadHeaders("image/svg+xml"),
       body: Buffer.from("<svg/>") ,
     });
     assert.equal(unsupported.status, 415);
@@ -399,7 +404,7 @@ test("POST /api/photos accepts documented formats and rejects unsupported media 
 
     const oversized = await fetch(`${base}/api/photos`, {
       method: "POST",
-      headers: { "content-type": "image/jpeg" },
+      headers: uploadHeaders(),
       body: Buffer.alloc(10 * 1024 * 1024 + 1, 1),
     });
     assert.equal(oversized.status, 413);
@@ -425,12 +430,90 @@ test("POST /api/estimates/preview recognizes an unsupported exact address label"
   });
 });
 
+test("POST /api/estimates/preview rejects unknown addresses outside the supported region", async () => {
+  await withServer(async (base) => {
+    const response = await fetch(`${base}/api/estimates/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "s",
+        originLabel: "부산 수영구 광안해변로 1",
+        destinationLabel: "서울 마포구 새 주소 1",
+        moveDate: null,
+      }),
+    });
+    assert.equal(response.status, 422);
+    assert.equal((await json(response)).error.code, "unserviceable");
+  });
+});
+
+test("photo IDs can only be deleted or linked by their upload session", async () => {
+  await withServer(async (base) => {
+    const uploaded = await fetch(`${base}/api/photos`, {
+      method: "POST",
+      headers: uploadHeaders(),
+      body: Buffer.from("owned-photo"),
+    });
+    const { photoId } = await json(uploaded);
+    const wrongToken = "different-upload-session-0002";
+    const estimatePayload = {
+      moveType: "studio",
+      moveSize: "s",
+      originId: "addr_seoul_gangnam_1",
+      destinationId: "addr_seoul_mapo_1",
+      moveDate: moveDateBounds.min,
+      name: "사진소유권",
+      phone: "01012345678",
+      consentVersion: "privacy-2026-09-11",
+      photoIds: [photoId],
+    };
+
+    const forbiddenDelete = await fetch(`${base}/api/photos/${photoId}`, {
+      method: "DELETE",
+      headers: { "x-upload-session": wrongToken },
+    });
+    assert.equal(forbiddenDelete.status, 404);
+
+    const estimate = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-upload-session": wrongToken },
+      body: JSON.stringify({
+        ...estimatePayload,
+        idempotencyKey: "photo-owner-check",
+      }),
+    });
+    assert.equal(estimate.status, 422);
+    assert.match((await json(estimate)).error.fields.photoIds, /현재 견적/);
+
+    const ownerEstimate = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-upload-session": uploadToken },
+      body: JSON.stringify({ ...estimatePayload, idempotencyKey: "photo-owner-submit" }),
+    });
+    assert.equal(ownerEstimate.status, 201);
+
+    const linkedDelete = await fetch(`${base}/api/photos/${photoId}`, {
+      method: "DELETE",
+      headers: { "x-upload-session": uploadToken },
+    });
+    assert.equal(linkedDelete.status, 404);
+
+    const relink = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-upload-session": uploadToken },
+      body: JSON.stringify({ ...estimatePayload, idempotencyKey: "photo-owner-relink" }),
+    });
+    assert.equal(relink.status, 422);
+  });
+});
+
 test("POST /api/estimates enforces photo count and total-size policy", async () => {
   await withServer(async (base) => {
     const upload = async (size) => {
       const response = await fetch(`${base}/api/photos`, {
         method: "POST",
-        headers: { "content-type": "image/jpeg" },
+        headers: uploadHeaders(),
         body: Buffer.alloc(size, 1),
       });
       assert.equal(response.status, 201);
@@ -450,7 +533,7 @@ test("POST /api/estimates enforces photo count and total-size policy", async () 
     const tooMany = await Promise.all(Array.from({ length: 11 }, () => upload(1)));
     const countResponse = await fetch(`${base}/api/estimates`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-upload-session": uploadToken },
       body: JSON.stringify({ ...payload, photoIds: tooMany, idempotencyKey: "photo-count" }),
     });
     assert.equal(countResponse.status, 422);
@@ -459,7 +542,7 @@ test("POST /api/estimates enforces photo count and total-size policy", async () 
     const tooLargeTogether = await Promise.all(Array.from({ length: 4 }, () => upload(8 * 1024 * 1024)));
     const totalResponse = await fetch(`${base}/api/estimates`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-upload-session": uploadToken },
       body: JSON.stringify({ ...payload, photoIds: tooLargeTogether, idempotencyKey: "photo-total" }),
     });
     assert.equal(totalResponse.status, 422);

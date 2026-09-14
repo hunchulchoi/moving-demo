@@ -20,22 +20,24 @@ export function createStore() {
       seq += 1;
       return `est_${String(seq).padStart(6, "0")}`;
     },
-    savePhoto({ contentType, size, buffer }) {
+    savePhoto({ contentType, size, buffer, ownerToken }) {
       photoSeq += 1;
       const photoId = `photo_${String(photoSeq).padStart(6, "0")}`;
-      photos.set(photoId, { photoId, contentType, size, buffer, linkedTo: null });
+      photos.set(photoId, { photoId, contentType, size, buffer, ownerToken, linkedTo: null });
       return photos.get(photoId);
     },
     getPhoto(photoId) {
       return photos.get(photoId) ?? null;
     },
-    deletePhoto(photoId) {
+    deletePhoto(photoId, ownerToken) {
+      const photo = photos.get(photoId);
+      if (!photo || photo.ownerToken !== ownerToken || photo.linkedTo) return false;
       return photos.delete(photoId);
     },
-    linkPhotos(photoIds, estimateId) {
+    linkPhotos(photoIds, estimateId, ownerToken) {
       return (photoIds || [])
         .map((id) => photos.get(id))
-        .filter(Boolean)
+        .filter((photo) => photo && photo.ownerToken === ownerToken && !photo.linkedTo)
         .map((photo) => {
           photo.linkedTo = estimateId;
           return photo.photoId;
