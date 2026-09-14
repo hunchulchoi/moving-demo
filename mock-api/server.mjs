@@ -16,7 +16,7 @@ function send(res, status, body) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "access-control-allow-origin": "*",
-    "access-control-allow-methods": "GET,POST,OPTIONS",
+    "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
     "access-control-allow-headers": "content-type",
   });
   res.end(payload);
@@ -26,6 +26,24 @@ function sendError(res, status, code, message, fields) {
   const error = { code, message };
   if (fields) error.fields = fields;
   send(res, status, { error });
+}
+
+const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+const PHOTO_TYPES = /^image\//;
+
+async function readRaw(req, limit) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > limit) {
+      const err = new Error("payload_too_large");
+      err.code = "payload_too_large";
+      throw err;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 async function readJson(req) {
@@ -129,6 +147,45 @@ export function createServer({ store = createStore() } = {}) {
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/api/photos") {
+        const contentType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+        const isImage = PHOTO_TYPES.test(contentType)
+          || contentType === "application/octet-stream"
+          || contentType === "image/heic"
+          || contentType === "image/heif";
+        if (!isImage) {
+          sendError(res, 415, "unsupported_media_type", "이미지 파일만 업로드할 수 있습니다.");
+          return;
+        }
+        let buffer;
+        try {
+          buffer = await readRaw(req, PHOTO_MAX_BYTES);
+        } catch (err) {
+          if (err?.code === "payload_too_large") {
+            sendError(res, 413, "payload_too_large", "사진 한 장은 10MB 이하로 올려주세요.");
+            return;
+          }
+          throw err;
+        }
+        if (!buffer.length) {
+          sendError(res, 422, "validation_error", "비어 있는 파일입니다.", { photo: "빈 파일은 올릴 수 없습니다." });
+          return;
+        }
+        const photo = store.savePhoto({ contentType, size: buffer.length, buffer });
+        send(res, 201, { photoId: photo.photoId, size: photo.size, contentType: photo.contentType });
+        return;
+      }
+
+      const photoMatch = url.pathname.match(/^\/api\/photos\/(photo_\d+)$/);
+      if (req.method === "DELETE" && photoMatch) {
+        if (store.deletePhoto(photoMatch[1])) {
+          send(res, 204, {});
+        } else {
+          sendError(res, 404, "not_found", "사진을 찾을 수 없습니다.");
+        }
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/api/estimates") {
         const body = await readJson(req);
         const fields = validateEstimateInput(body, { requireContact: true });
@@ -181,6 +238,7 @@ export function createServer({ store = createStore() } = {}) {
             destinationLabel: resolved.destination.label,
             moveDate: body.moveDate ?? null,
           },
+          _photoIds: [],
           // contact kept in memory only; never returned
           _contact: {
             name: body.name,
@@ -190,6 +248,11 @@ export function createServer({ store = createStore() } = {}) {
             purpose: "이사 견적 및 상담 안내",
           },
         };
+        const photoIds = Array.isArray(body.photoIds)
+          ? body.photoIds.filter((id) => typeof id === "string").slice(0, 50)
+          : [];
+        record._photoIds = store.linkPhotos(photoIds, record.estimateId);
+        record.summary.photoCount = record._photoIds.length;
         store.save(body.idempotencyKey, record, fingerprint);
         send(res, 201, publicEstimate(record));
         return;

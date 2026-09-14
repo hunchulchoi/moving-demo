@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ const databaseUrl = readDatabaseUrl();
 function readDatabaseUrl() {
   if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
   const envPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..", ".env");
-  const line = readFileSync(envPath, "utf8").split(/\r?\n/)
+  const line = existsSync(envPath) ? readFileSync(envPath, "utf8") : "".split(/\r?\n/)
     .find((value) => value.startsWith("DATABASE_URL="));
   return line?.slice("DATABASE_URL=".length).replace(/^"|"$/g, "") ?? "";
 }

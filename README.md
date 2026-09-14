@@ -13,13 +13,19 @@ npm run build
 
 배포 가능한 파일은 `dist/`에 생성됩니다. 소스맵과 개발용 `MovingEstimate` 검사 API는 배포 산출물에 포함하지 않습니다.
 
-## 로컬 정적 서버
+## 로컬 실행
+
+```bash
+npm run local
+```
+
+빌드 후 `dist/` 정적 서버와 mock API를 함께 띄웁니다. 브라우저에서 `http://127.0.0.1:4173`을 엽니다. `/api/*` 요청은 mock API(기본 8788, `API_PORT`로 변경)로 프록시됩니다. `src/`·`public/` 변경 시 자동 재빌드 후 브라우저가 새로고침되고, `mock-api/` 변경 시 mock API가 재시작됩니다.
+
+정적 파일만 확인할 때는:
 
 ```bash
 python3 -m http.server 4173 --directory dist
 ```
-
-브라우저에서 `http://127.0.0.1:4173`을 엽니다.
 
 ## 운영 배포
 

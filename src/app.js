@@ -22,6 +22,7 @@ let scrollLockCount = 0;
 const draftKey = "ongim-estimate-conditions";
 const draftFields = ["moveType", "moveSize", "origin", "originDetail", "destination", "destinationDetail", "moveDate", "dateUnknown"];
 let current = 0;
+let reviewing = false;
 let transitionLocked = false;
 let activeAddressTarget = null;
 let datePromptAnswered = false;
@@ -32,50 +33,25 @@ let sweetAlertScriptPromise = null;
 
 const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
 const SAME_ADDRESS_MESSAGE = "출발지와 도착지는 서로 다른 위치를 선택해주세요.";
-
-const toLocalISODate = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
+const toLocalISODate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const addOneCalendarYear = (date) => {
   const year = date.getFullYear() + 1;
   const month = date.getMonth();
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  return new Date(year, month, Math.min(date.getDate(), lastDay));
+  return new Date(year, month, Math.min(date.getDate(), new Date(year, month + 1, 0).getDate()));
 };
-
 const syncMoveDateBounds = () => {
   const today = new Date();
   dateInput.min = toLocalISODate(today);
   dateInput.max = toLocalISODate(addOneCalendarYear(today));
 };
-
-const normalizeAddress = (value) => String(value || "")
-  .normalize("NFKC")
-  .trim()
-  .replace(/\s+/g, " ")
-  .toLocaleLowerCase("ko-KR");
-
+const normalizeAddress = (value) => String(value || "").normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("ko-KR");
 const syncDistinctAddressValidity = () => {
-  const origin = form.elements.origin;
-  const destination = form.elements.destination;
-  const same = Boolean(origin.value && destination.value)
-    && normalizeAddress(origin.value) === normalizeAddress(destination.value);
-  origin.setCustomValidity(same ? SAME_ADDRESS_MESSAGE : "");
-  destination.setCustomValidity(same ? SAME_ADDRESS_MESSAGE : "");
+  const same = Boolean(form.elements.origin.value && form.elements.destination.value)
+    && normalizeAddress(form.elements.origin.value) === normalizeAddress(form.elements.destination.value);
+  form.elements.origin.setCustomValidity(same ? SAME_ADDRESS_MESSAGE : "");
+  form.elements.destination.setCustomValidity(same ? SAME_ADDRESS_MESSAGE : "");
   return !same;
 };
-
-const isFieldInvalid = (field) => {
-  if (field.name === "origin" || field.name === "destination") {
-    return !String(field.value || "").trim() || !syncDistinctAddressValidity();
-  }
-  return !field.checkValidity();
-};
-
 syncMoveDateBounds();
 
 const formatDateWithDay = (dateStr) => {
@@ -167,6 +143,159 @@ if (phoneInput) {
   });
 }
 
+const PHOTO_MAX_COUNT = 10;
+const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+const PHOTO_ACCEPT = /^image\//;
+const photoInput = form.querySelector("#move-photos");
+const photoList = form.querySelector("#photo-list");
+const photoFeedback = form.querySelector('[data-error-for="photos"]');
+const photos = [];
+let photoSeq = 0;
+
+const setPhotoError = (message) => {
+  if (photoFeedback) photoFeedback.textContent = message || "";
+};
+
+const renderPhotos = () => {
+  if (!photoList) return;
+  photoList.replaceChildren(...photos.map((photo) => {
+    const li = document.createElement("li");
+    li.className = "photo-item";
+    li.dataset.photoKey = photo.key;
+    if (photo.status === "error") li.classList.add("is-error");
+    if (photo.url) {
+      const img = document.createElement("img");
+      img.src = photo.url;
+      img.alt = photo.file.name;
+      img.loading = "lazy";
+      img.decoding = "async";
+      li.append(img);
+    }
+    const meta = document.createElement("p");
+    meta.className = "photo-meta";
+    const name = document.createElement("span");
+    name.className = "photo-name";
+    name.textContent = photo.file.name;
+    const state = document.createElement("span");
+    state.className = "photo-state";
+    state.textContent = photo.status === "uploading"
+      ? "업로드 중…"
+      : photo.status === "error" ? "실패" : "완료";
+    meta.append(name, state);
+    const actions = document.createElement("div");
+    actions.className = "photo-actions";
+    if (photo.status === "error") {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.dataset.photoRetry = photo.key;
+      retry.textContent = "재시도";
+      actions.append(retry);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.dataset.photoRemove = photo.key;
+    remove.textContent = "삭제";
+    remove.setAttribute("aria-label", `${photo.file.name} 삭제`);
+    actions.append(remove);
+    li.append(meta, actions);
+    return li;
+  }));
+};
+
+const uploadPhoto = async (photo) => {
+  photo.status = "uploading";
+  renderPhotos();
+  try {
+    const response = await fetch("/api/photos", {
+      method: "POST",
+      headers: { "content-type": photo.file.type || "application/octet-stream" },
+      body: photo.file,
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.photoId) throw new Error("upload_failed");
+    photo.status = "done";
+    photo.photoId = body.photoId;
+    setPhotoError("");
+  } catch {
+    photo.status = "error";
+    photo.error = "사진 업로드에 실패했습니다.";
+  }
+  renderPhotos();
+};
+
+const addPhotos = (files) => {
+  const accepted = [];
+  for (const file of files) {
+    if (photos.length + accepted.length >= PHOTO_MAX_COUNT) {
+      setPhotoError(`사진은 최대 ${PHOTO_MAX_COUNT}장까지 올릴 수 있습니다.`);
+      break;
+    }
+    const isImage = PHOTO_ACCEPT.test(file.type) || /\.(heic|heif)$/i.test(file.name);
+    if (!isImage) {
+      setPhotoError("이미지 파일만 올릴 수 있습니다.");
+      continue;
+    }
+    if (file.size > PHOTO_MAX_BYTES) {
+      setPhotoError("사진 한 장은 10MB 이하로 올려주세요.");
+      continue;
+    }
+    const photo = {
+      key: `p${++photoSeq}`,
+      file,
+      url: URL.createObjectURL(file),
+      status: "uploading",
+      photoId: null,
+    };
+    photos.push(photo);
+    accepted.push(photo);
+  }
+  renderPhotos();
+  accepted.forEach(uploadPhoto);
+};
+
+const removePhoto = (key) => {
+  const index = photos.findIndex((p) => p.key === key);
+  if (index < 0) return;
+  const [photo] = photos.splice(index, 1);
+  if (photo.url) URL.revokeObjectURL(photo.url);
+  if (photo.photoId) {
+    fetch(`/api/photos/${photo.photoId}`, { method: "DELETE" }).catch(() => {});
+  }
+  renderPhotos();
+};
+
+const clearPhotos = () => {
+  photos.forEach((photo) => {
+    if (photo.url) URL.revokeObjectURL(photo.url);
+    if (photo.photoId) {
+      fetch(`/api/photos/${photo.photoId}`, { method: "DELETE" }).catch(() => {});
+    }
+  });
+  photos.length = 0;
+  setPhotoError("");
+  renderPhotos();
+};
+
+const pendingPhotos = () => photos.filter((p) => p.status === "uploading").length;
+const failedPhotos = () => photos.filter((p) => p.status === "error").length;
+const uploadedPhotoIds = () => photos.filter((p) => p.status === "done" && p.photoId).map((p) => p.photoId);
+
+const releasePhotos = () => {
+  photos.forEach((photo) => {
+    if (photo.url) URL.revokeObjectURL(photo.url);
+  });
+  photos.length = 0;
+  setPhotoError("");
+  renderPhotos();
+};
+
+if (photoInput) {
+  photoInput.addEventListener("change", () => {
+    addPhotos([...photoInput.files]);
+    photoInput.value = "";
+  });
+}
+
 const sizeFollow = form.querySelector('[data-follow="moveSize"]');
 const dateFollow = form.querySelector('[data-follow="moveDate"]');
 const chatThread = document.querySelector("#chat-thread");
@@ -234,16 +363,13 @@ const buildChatMessages = () => {
 const syncChatThread = () => {
   if (!chatThread) return;
   const items = buildChatMessages();
-  if (items.length < chatThread.children.length) chatThread.replaceChildren();
-  const added = items.slice(chatThread.children.length);
-  added.forEach((item) => appendChat(item.role, item.text));
-  if (added.length) scrollLatestPrompt();
+  chatThread.replaceChildren();
+  items.forEach((item) => appendChat(item.role, item.text));
 };
 
 const scrollLatestPrompt = () => {
   if (!estimateDialog?.open) return;
-  const bots = chatThread?.querySelectorAll(".chat-row-bot");
-  const target = bots?.[bots.length - 1] || steps[current];
+  const target = steps[current];
   if (!target) return;
   target.style.scrollMarginTop = "8px";
   window.requestAnimationFrame(() => {
@@ -253,6 +379,7 @@ const scrollLatestPrompt = () => {
 
 const advanceStep = () => {
   transitionLocked = true;
+  reviewing = false;
   current += 1;
   saveDraft();
   render({ focusStep: true });
@@ -272,15 +399,15 @@ const syncChoiceButtons = () => {
     }
     button.setAttribute("aria-pressed", pressed ? "true" : "false");
   });
-  if (typeChoices) typeChoices.hidden = Boolean(form.elements.moveType.value);
-  if (sizeFollow) sizeFollow.hidden = !form.elements.moveType.value || Boolean(form.elements.moveSize.value);
-  if (sizeChoices) sizeChoices.hidden = Boolean(form.elements.moveSize.value);
-  if (dateChoices) dateChoices.hidden = datePromptAnswered;
+  if (typeChoices) typeChoices.hidden = false;
+  if (sizeFollow) sizeFollow.hidden = !form.elements.moveType.value;
+  if (sizeChoices) sizeChoices.hidden = false;
+  if (dateChoices) dateChoices.hidden = false;
   if (dateFollow) dateFollow.hidden = !datePromptAnswered || dateUnknown.checked;
   choiceAnswers.forEach((answer) => {
     const field = form.elements[answer.dataset.answer];
     answer.textContent = field?.value || "";
-    answer.hidden = !field?.value;
+    answer.hidden = true;
   });
   syncChatThread();
 };
@@ -375,15 +502,33 @@ const clearFieldError = (field) => {
   if (!field) return;
   field.removeAttribute("aria-invalid");
   field.classList.remove("input-shake");
-  if (!field.name) return;
-  const feedback = form.querySelector(`[data-error-for="${field.name}"]`);
+  const errorFor = field.name || field.dataset.errorFor;
+  if (!errorFor) return;
+  const feedback = form.querySelector(`[data-error-for="${errorFor}"]`);
   if (feedback) feedback.textContent = "";
 };
 const clearFieldErrors = () => fieldsForCurrentStep().forEach(clearFieldError);
 const fieldErrorMessages = {
   name: "이름을 입력해주세요.",
   phone: "휴대폰 번호를 010-1234-5678 형식으로 입력해주세요.",
+  consent: "개인정보 수집 동의가 필요합니다.",
+  moveDate: "이사 날짜를 선택하거나 '아직 미정이에요'를 눌러주세요.",
 };
+const validationMessageFor = (field) => {
+  if (field.name === "origin" || field.name === "destination") {
+    if (!syncDistinctAddressValidity()) return SAME_ADDRESS_MESSAGE;
+    return `${field.name === "origin" ? "출발지" : "도착지"} 주소를 검색해 선택해주세요.`;
+  }
+  if (field.name === "moveDate" || field.dataset.errorFor === "moveDate") {
+    if (dateInput.validity.rangeUnderflow) return "과거 날짜는 이사 예정일로 선택할 수 없어요.";
+    if (dateInput.validity.rangeOverflow) return "이사 예정일은 오늘부터 1년 후까지 선택할 수 있어요.";
+    return fieldErrorMessages.moveDate || "이사 예정일을 선택해주세요.";
+  }
+  return fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.";
+};
+const isFieldInvalid = (field) => (field.name === "origin" || field.name === "destination")
+  ? !String(field.value || "").trim() || !syncDistinctAddressValidity()
+  : !field.checkValidity();
 const setFieldError = (field, message) => {
   if (!field) return;
   field.setAttribute("aria-invalid", "true");
@@ -393,18 +538,6 @@ const setFieldError = (field, message) => {
   const errorFor = field.name || field.dataset.errorFor;
   const feedback = errorFor ? form.querySelector(`[data-error-for="${errorFor}"]`) : null;
   if (feedback && message) feedback.textContent = message;
-};
-const validationMessageFor = (field) => {
-  if (field.name === "origin" || field.name === "destination") {
-    if (!syncDistinctAddressValidity()) return SAME_ADDRESS_MESSAGE;
-    return `${field.name === "origin" ? "출발지" : "도착지"} 주소를 선택해주세요.`;
-  }
-  if (field.name === "moveDate" || field.dataset.errorFor === "moveDate") {
-    if (dateInput.validity.rangeUnderflow) return "과거 날짜는 이사 예정일로 선택할 수 없어요.";
-    if (dateInput.validity.rangeOverflow) return "이사 예정일은 오늘부터 1년 후까지 선택할 수 있어요.";
-    return "이사 예정일을 선택해주세요.";
-  }
-  return fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.";
 };
 const markFieldInvalid = (field) => setFieldError(field, validationMessageFor(field));
 const validateContactField = (field) => {
@@ -426,7 +559,7 @@ const syncDateFlexibility = () => {
     dateDisplay.disabled = dateUnknown.checked;
     dateDisplay.required = !dateUnknown.checked;
   }
-  if (dateUnknown.checked) dateInput.value = "";
+  // Preserve a previously selected date when toggling between known and unknown.
   updateDateDisplay();
 };
 let currentReceiptNumber = "";
@@ -455,6 +588,7 @@ const buildEstimatePayload = () => ({
   name: String(form.elements.name.value || "").trim(),
   phone: String(form.elements.phone.value || "").replace(/\D/g, ""),
   consentVersion: CONSENT_VERSION,
+  photoIds: uploadedPhotoIds(),
 });
 
 const hashEstimatePayload = (payload) => {
@@ -498,8 +632,9 @@ const applyServerFieldErrors = (fields) => {
     if (targetStep === null || step < targetStep) targetStep = step;
     pending.push({ formName, message: String(message) });
   });
-  if (targetStep !== null && targetStep !== current) {
+  if (targetStep !== null) {
     current = targetStep;
+    reviewing = false;
     render();
   }
   pending.forEach(({ formName, message }) => {
@@ -536,6 +671,7 @@ const submitEstimate = async () => {
       currentReceiptNumber = body.estimateId;
       lastEstimate = body;
       clearDraft();
+      releasePhotos();
       advanceStep();
       return;
     }
@@ -674,6 +810,34 @@ const shareConditionSummary = async () => {
   }
 };
 
+const renderReview = () => {
+  const review = document.querySelector("#review-conditions");
+  const rows = [
+    ["이사 조건", `${form.elements.moveType.value} · ${form.elements.moveSize.value}`, 0],
+    ["출발지", joinAddress(form.elements.origin.value, form.elements.originDetail.value), 1],
+    ["도착지", joinAddress(form.elements.destination.value, form.elements.destinationDetail.value), 1],
+    ["일정", dateUnknown.checked ? "날짜 미정" : formatDateWithDay(dateInput.value), 2],
+    ["사진", photos.length ? `${photos.length}장 등록` : "없음", 3],
+    ["연락처", `${form.elements.name.value} · ${form.elements.phone.value}`, 3],
+  ];
+  review.replaceChildren(...rows.map(([label, value, step]) => {
+    const row = document.createElement("div");
+    const text = document.createElement("p");
+    const heading = document.createElement("strong");
+    heading.textContent = label;
+    const detail = document.createElement("span");
+    detail.textContent = value;
+    text.append(heading, detail);
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.dataset.editStep = String(step);
+    edit.textContent = "수정";
+    edit.setAttribute("aria-label", `${label} 수정`);
+    row.append(text, edit);
+    return row;
+  }));
+};
+
 const render = ({ focusStep = false } = {}) => {
   syncMoveDateBounds();
   syncDistinctAddressValidity();
@@ -684,6 +848,10 @@ const render = ({ focusStep = false } = {}) => {
     item.classList.toggle("is-done", index < current);
     if (index === current) item.setAttribute("aria-current", "step");
     else item.removeAttribute("aria-current");
+    const editable = current < 4 && index < current;
+    item.tabIndex = editable ? 0 : -1;
+    if (editable) item.setAttribute("role", "button");
+    else item.removeAttribute("role");
   });
   const backBtn = form.querySelector('[data-action="back"]');
   const nextBtn = form.querySelector('[data-action="next"]');
@@ -694,13 +862,19 @@ const render = ({ focusStep = false } = {}) => {
   if (nextBtn) nextBtn.hidden = current === 4;
   if (resetBtn) resetBtn.hidden = false;
   if (draftBtn) draftBtn.hidden = current === 4;
-  if (nextBtn) nextBtn.textContent = current === 3 ? "견적 신청하기" : "다음";
+  if (nextBtn) nextBtn.textContent = current === 3 ? (reviewing ? "견적 신청하기" : "입력 내용 확인") : "다음";
+  document.querySelector("#contact-fields").hidden = reviewing;
+  document.querySelector(".estimate-review").hidden = !reviewing;
+  steps[3].querySelector(".bot-bubble").textContent = reviewing
+    ? "입력 내용을 확인하고 견적을 신청해주세요."
+    : "상담을 위해 이름과 연락처만 남겨주세요.";
 
   error.textContent = "";
   summaryFallback.hidden = true;
   syncDateFlexibility();
   syncChoiceButtons();
   clearFieldErrors();
+  if (current === 3) renderReview();
 
   if (current === 4) {
     const receiptNumEl = form.querySelector("#receipt-number");
@@ -750,10 +924,51 @@ const render = ({ focusStep = false } = {}) => {
   } else {
     setStatus("");
   }
-  if (focusStep) queueMicrotask(() => steps[current].querySelector("select, input, button")?.focus());
+  if (focusStep) {
+    queueMicrotask(() => {
+      const target = [...steps[current].querySelectorAll("button, input, select")]
+        .find((field) => !field.disabled && field.tabIndex >= 0 && !field.closest(".choice-source") && field.getClientRects().length);
+      target?.focus({ preventScroll: true });
+      scrollLatestPrompt();
+    });
+  }
 };
 
-const findInvalidField = () => fieldsForCurrentStep().find(isFieldInvalid);
+const validateCurrentStep = () => {
+  const problems = [];
+  const fail = (field, message, focusEl) => problems.push({ field, message, focusEl: focusEl || field });
+  if (current === 0) {
+    if (!form.elements.moveType.value) fail(form.elements.moveType, "이사 유형을 선택해주세요.", typeChoices?.querySelector("button"));
+    if (!form.elements.moveSize.value) fail(form.elements.moveSize, "짐 규모를 선택해주세요.", sizeFollow?.querySelector("button"));
+  } else if (current === 1) {
+    if (!form.elements.origin.value.trim()) fail(form.elements.origin, "출발지 주소를 검색해 선택해주세요.");
+    if (!form.elements.destination.value.trim()) fail(form.elements.destination, "도착지 주소를 검색해 선택해주세요.");
+    else if (!syncDistinctAddressValidity()) fail(form.elements.destination, SAME_ADDRESS_MESSAGE);
+  } else if (current === 2) {
+    if (!dateUnknown.checked && (!dateInput.value || !dateInput.checkValidity())) fail(dateInput, validationMessageFor(dateInput), dateDisplay);
+  } else if (current === 3) {
+    [form.elements.name, form.elements.phone, form.elements.consent].forEach((field) => {
+      if (field && !field.checkValidity()) fail(field, fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.");
+    });
+    if (pendingPhotos()) fail(null, "사진 업로드가 끝날 때까지 잠시 기다려주세요.", photoList);
+    if (failedPhotos()) fail(null, "업로드에 실패한 사진이 있습니다. 재시도하거나 삭제해주세요.", photoList);
+  }
+  const firstInvalidField = fieldsForCurrentStep().find(isFieldInvalid);
+  if (!problems.length && firstInvalidField) fail(firstInvalidField, validationMessageFor(firstInvalidField));
+  return problems;
+};
+
+const reportStepProblems = (problems) => {
+  problems.forEach(({ field, message }) => {
+    if (field) setFieldError(field, message);
+  });
+  error.textContent = problems.length === 1
+    ? problems[0].message
+    : problems.map((p) => p.message).join(" ");
+  setStatus("입력하지 않은 항목이 있습니다. 표시된 항목을 확인해주세요.", "error");
+  problems[0]?.focusEl?.focus?.({ preventScroll: true });
+  problems[0]?.focusEl?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+};
 
 const selectedAddress = (data) => {
   if (data.userSelectedType === "R" && data.roadAddress) return data.roadAddress;
@@ -793,6 +1008,16 @@ const syncEstimateHash = (open) => {
   history.replaceState(null, "", url);
 };
 
+const syncEstimateViewport = () => {
+  const viewport = window.visualViewport;
+  if (!estimateDialog || !viewport || window.innerWidth > 700 || viewport.scale !== 1) return;
+  estimateDialog.style.setProperty("--estimate-viewport-height", `${viewport.height}px`);
+  estimateDialog.style.setProperty("--estimate-viewport-top", `${viewport.offsetTop}px`);
+};
+window.visualViewport?.addEventListener("resize", syncEstimateViewport);
+window.visualViewport?.addEventListener("scroll", syncEstimateViewport);
+window.addEventListener("resize", syncEstimateViewport);
+
 const openEstimate = (opener) => {
   if (!estimateDialog) return;
   estimateOpener = opener instanceof HTMLElement ? opener : document.activeElement;
@@ -801,6 +1026,7 @@ const openEstimate = (opener) => {
     lockScroll();
   }
   syncEstimateHash(true);
+  syncEstimateViewport();
   scrollLatestPrompt();
 };
 
@@ -836,8 +1062,10 @@ const openPostcode = async (targetName) => {
   try {
     await loadPostcode();
   } catch {
+    target.readOnly = false;
+    target.placeholder = "시·군·구와 도로명 또는 지번 주소";
     target.focus();
-    setStatus("주소 검색을 불러오지 못했습니다. 주소를 직접 입력해주세요.", "error");
+    setStatus("주소 검색을 불러오지 못했습니다. 주소를 직접 입력하거나 주소 검색을 다시 눌러주세요.", "error");
     return;
   }
 
@@ -860,9 +1088,7 @@ const openPostcode = async (targetName) => {
       if (!syncDistinctAddressValidity()) {
         setFieldError(form.elements[activeAddressTarget], SAME_ADDRESS_MESSAGE);
         setStatus(SAME_ADDRESS_MESSAGE, "error");
-      } else {
-        setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.", "success");
-      }
+      } else setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.", "success");
     },
     onresize(size) {
       if (window.innerWidth > 700) {
@@ -874,6 +1100,12 @@ const openPostcode = async (targetName) => {
   }).embed(postcodeContainer);
 };
 
+form.addEventListener("keydown", (event) => {
+  if ((event.key === "Enter" || event.key === " ") && event.target.matches('.estimate-stepper [role="button"]')) {
+    event.preventDefault();
+    event.target.click();
+  }
+});
 form.addEventListener("input", (event) => {
   clearFieldError(event.target);
   if (event.target.name === "origin" || event.target.name === "destination") syncDistinctAddressValidity();
@@ -887,6 +1119,13 @@ form.addEventListener("change", (event) => {
   saveDraft();
 });
 form.addEventListener("click", async (event) => {
+  const edit = event.target.closest("[data-edit-step]");
+  if (edit && !transitionLocked && current < 4) {
+    reviewing = false;
+    current = Number(edit.dataset.editStep);
+    render({ focusStep: true });
+    return;
+  }
   if (event.target.closest("[data-action='close-estimate']")) {
     closeEstimate();
     return;
@@ -895,7 +1134,8 @@ form.addEventListener("click", async (event) => {
   const stepItem = event.target.closest(".estimate-stepper [data-step-index]");
   if (stepItem) {
     const index = Number(stepItem.dataset.stepIndex);
-    if (!transitionLocked && Number.isInteger(index) && index < current) {
+    if (!transitionLocked && current < 4 && Number.isInteger(index) && index < current) {
+      reviewing = false;
       current = index;
       render({ focusStep: true });
       setStatus("이전 단계의 입력 내용을 수정할 수 있습니다.");
@@ -908,13 +1148,25 @@ form.addEventListener("click", async (event) => {
     if (transitionLocked) return;
     const nextMove = applyChoice(choiceButton);
     if (nextMove === "advance") {
-      const invalidField = findInvalidField();
-      if (invalidField) {
-        fieldsForCurrentStep().filter(isFieldInvalid).forEach(markFieldInvalid);
-        error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
+      const problems = validateCurrentStep();
+      if (problems.length) {
+        reportStepProblems(problems);
         return;
       }
       advanceStep();
+    }
+    return;
+  }
+
+  const photoButton = event.target.closest("[data-photo-add],[data-photo-remove],[data-photo-retry]");
+  if (photoButton && form.contains(photoButton)) {
+    if (photoButton.dataset.photoAdd !== undefined) {
+      photoInput?.click();
+    } else if (photoButton.dataset.photoRemove) {
+      removePhoto(photoButton.dataset.photoRemove);
+    } else if (photoButton.dataset.photoRetry) {
+      const photo = photos.find((p) => p.key === photoButton.dataset.photoRetry);
+      if (photo) uploadPhoto(photo);
     }
     return;
   }
@@ -927,6 +1179,8 @@ form.addEventListener("click", async (event) => {
 
   const action = event.target.dataset.action;
   if (!action || transitionLocked) return;
+  const toolsMenu = form.querySelector(".estimate-tools");
+  if (toolsMenu) toolsMenu.open = false;
 
   if (action === "copy-summary") {
     copyConditionSummary();
@@ -955,33 +1209,40 @@ form.addEventListener("click", async (event) => {
     if (!confirmed) return;
     form.reset();
     clearDraft();
+    clearPhotos();
     currentReceiptNumber = "";
     lastEstimate = null;
     datePromptAnswered = false;
     current = 0;
+    reviewing = false;
     render({ focusStep: true });
     setStatus("입력 내용을 지우고 첫 단계로 돌아왔습니다.", "success");
     return;
   }
 
   if (action === "back") {
-    current -= 1;
+    if (current === 3 && reviewing) reviewing = false;
+    else current -= 1;
     saveDraft();
     render({ focusStep: true });
     setStatus("이전 단계의 입력 내용을 수정할 수 있습니다.");
     return;
   }
 
-  const invalidField = findInvalidField();
-  if (invalidField) {
-    fieldsForCurrentStep().filter(isFieldInvalid).forEach(markFieldInvalid);
-    error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
-    setStatus("입력하지 않은 항목이 있습니다. 표시된 항목을 확인해주세요.", "error");
-    invalidField.focus();
+  const problems = validateCurrentStep();
+  if (problems.length) {
+    reportStepProblems(problems);
     return;
   }
 
   if (current === 3) {
+    if (!reviewing) {
+      reviewing = true;
+      render();
+      document.querySelector(".estimate-review").focus({ preventScroll: true });
+      scrollLatestPrompt();
+      return;
+    }
     await submitEstimate();
     return;
   }
@@ -1066,7 +1327,7 @@ window.addEventListener("scroll", syncScrollChrome, { passive: true });
 window.MovingEstimate = {
   getState: () => Object.fromEntries(new FormData(form)),
   goToStep: (step) => { current = Math.max(0, Math.min(4, step - 1)); render(); },
-  reset: () => { form.reset(); datePromptAnswered = false; current = 0; render(); },
+  reset: () => { form.reset(); clearPhotos(); datePromptAnswered = false; current = 0; render(); },
 };
 
 import("./work-cases.mjs").then(({ recentWorkCases }) => {

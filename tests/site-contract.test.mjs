@@ -182,7 +182,8 @@ test("estimate step transitions move keyboard focus to the new step", async () =
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
 
   assert.match(app, /const render = \(\{ focusStep = false \} = \{\}\)/);
-  assert.match(app, /steps\[current\]\.querySelector\("select, input, button"\)\?\.focus\(\)/);
+  assert.match(app, /target\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(app, /field\.tabIndex >= 0/);
   assert.match(app, /render\(\{ focusStep: true \}\)/);
 });
 
@@ -252,7 +253,9 @@ test("completion lets users copy or share only their moving conditions", async (
   assert.match(app, /navigator\.clipboard\.writeText/);
   assert.match(app, /navigator\.share/);
   assert.match(app, /이사 조건 요약/);
-  assert.doesNotMatch(app, /buildConditionSummary[\s\S]{0,1000}phone/);
+  const summaryBuilder = app.match(/const buildConditionSummary = \(\) => \[([\s\S]*?)\n\]\.join/)?.[1];
+  assert.ok(summaryBuilder, "expected a conditions-only summary builder");
+  assert.doesNotMatch(summaryBuilder, /phone|elements\.name/);
 });
 
 test("production build ships a share image without development inspection code", async () => {
