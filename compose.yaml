@@ -1,16 +1,20 @@
 services:
   ongim:
     build: .
-    restart: unless-stopped
+    restart: "no"
     depends_on:
       - mock-api
     labels:
+      sablier.enable: "true"
+      sablier.group: ongim
       traefik.enable: "true"
+      traefik.docker.allownonrunning: "true"
       traefik.docker.network: traefik_default
       traefik.http.routers.ongim.entrypoints: web,websecure
       traefik.http.routers.ongim.rule: Host(`ongim.devfor.link`)
       traefik.http.routers.ongim.service: ongim
       traefik.http.routers.ongim.tls: "true"
+      traefik.http.routers.ongim.middlewares: sablier-ongim@file
       traefik.http.services.ongim.loadbalancer.server.port: "80"
     networks:
       - traefik
@@ -18,7 +22,10 @@ services:
 
   mock-api:
     build: ./mock-api
-    restart: unless-stopped
+    restart: "no"
+    labels:
+      sablier.enable: "true"
+      sablier.group: ongim
     networks:
       - internal
 
