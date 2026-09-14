@@ -52,9 +52,21 @@ function searchAddresses(query) {
   );
 }
 
+function resolveAddress(id, label) {
+  if (typeof id === "string" && id.trim()) {
+    const found = addressById.get(id.trim());
+    if (found) return found;
+  }
+  if (typeof label === "string" && label.trim()) {
+    const clean = label.trim().slice(0, 200);
+    return { id: `label:${clean}`, label: clean, regionCode: null, serviceable: true };
+  }
+  return null;
+}
+
 function resolveAddresses(body) {
-  const origin = addressById.get(body.originId);
-  const destination = addressById.get(body.destinationId);
+  const origin = resolveAddress(body.originId, body.originLabel);
+  const destination = resolveAddress(body.destinationId, body.destinationLabel);
   const fields = {};
   if (!origin) fields.originId = "알 수 없는 출발 주소입니다.";
   if (!destination) fields.destinationId = "알 수 없는 도착 주소입니다.";
@@ -125,12 +137,6 @@ export function createServer({ store = createStore() } = {}) {
           return;
         }
 
-        const existing = store.getByIdempotencyKey(body.idempotencyKey);
-        if (existing) {
-          send(res, 201, publicEstimate(existing));
-          return;
-        }
-
         const resolved = resolveAddresses(body);
         if (resolved.fields) {
           sendError(res, 422, "validation_error", "입력값을 확인하세요.", resolved.fields);
@@ -138,6 +144,17 @@ export function createServer({ store = createStore() } = {}) {
         }
         if (resolved.unserviceable) {
           sendError(res, 422, "unserviceable", "서비스 불가 지역입니다.");
+          return;
+        }
+
+        const fingerprint = JSON.stringify(body, Object.keys(body).sort());
+        const existing = store.getByIdempotencyKey(body.idempotencyKey);
+        if (existing) {
+          if (existing.fingerprint !== fingerprint) {
+            sendError(res, 409, "idempotency_conflict", "같은 키로 다른 요청이 접수되었습니다.");
+            return;
+          }
+          send(res, 201, publicEstimate(existing.record));
           return;
         }
 
@@ -173,7 +190,7 @@ export function createServer({ store = createStore() } = {}) {
             purpose: "이사 견적 및 상담 안내",
           },
         };
-        store.save(body.idempotencyKey, record);
+        store.save(body.idempotencyKey, record, fingerprint);
         send(res, 201, publicEstimate(record));
         return;
       }

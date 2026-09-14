@@ -7,8 +7,8 @@ export function createStore() {
     getByIdempotencyKey(key) {
       return byKey.get(key) ?? null;
     },
-    save(idempotencyKey, record) {
-      byKey.set(idempotencyKey, record);
+    save(idempotencyKey, record, fingerprint) {
+      byKey.set(idempotencyKey, { record, fingerprint });
       if (record?.estimateId) {
         byEstimateId.set(record.estimateId, record);
       }

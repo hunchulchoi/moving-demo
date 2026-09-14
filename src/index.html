@@ -168,6 +168,7 @@
                   <button type="button" data-choice="moveType" data-value="보관 이사">보관 이사</button>
                   <button type="button" data-choice="moveType" data-value="소형 사무실 이사">소형 사무실 이사</button>
                 </div>
+                <p class="user-bubble choice-answer" data-answer="moveType" hidden></p>
                 <div class="chat-follow" data-follow="moveSize" hidden>
                   <p class="bot-bubble">짐은 어느 정도예요?</p>
                   <div class="choice-row" role="group" aria-label="짐 규모">
@@ -177,6 +178,7 @@
                     <button type="button" data-choice="moveSize" data-value="많음">많음</button>
                   </div>
                 </div>
+                <p class="user-bubble choice-answer" data-answer="moveSize" hidden></p>
               </div>
             </div>
             <label class="choice-source">이사 유형<select name="moveType" required tabindex="-1"><option value="">선택하세요</option><option>원룸·소형 이사</option><option>가정 이사</option><option>보관 이사</option><option>소형 사무실 이사</option></select></label>
@@ -189,8 +191,8 @@
               <div class="chat-body">
                 <p class="bot-bubble">출발지와 도착지를 알려주세요. 주소 검색으로 고르면 됩니다.</p>
                 <p class="address-guidance">기본 주소를 선택한 뒤, 동·호수 등 상세주소를 입력하세요.</p>
-                <div class="address-group"><label for="origin">출발지 주소</label><div class="address-input-row"><input id="origin" name="origin" required readonly autocomplete="street-address"><button type="button" data-address-target="origin">주소 검색</button></div><label for="origin-detail">출발지 상세주소 <span>(선택)</span></label><input id="origin-detail" name="originDetail" autocomplete="address-line2" placeholder="동·호수, 건물명 등"></div>
-                <div class="address-group"><label for="destination">도착지 주소</label><div class="address-input-row"><input id="destination" name="destination" required readonly autocomplete="street-address"><button type="button" data-address-target="destination">주소 검색</button></div><label for="destination-detail">도착지 상세주소 <span>(선택)</span></label><input id="destination-detail" name="destinationDetail" autocomplete="address-line2" placeholder="동·호수, 건물명 등"></div>
+                <div class="address-group"><label for="origin">출발지 주소</label><div class="address-input-row"><input id="origin" name="origin" required readonly autocomplete="street-address" aria-describedby="origin-error"><button type="button" data-address-target="origin">주소 검색</button></div><p class="field-feedback" id="origin-error" data-error-for="origin" aria-live="polite"></p><label for="origin-detail">출발지 상세주소 <span>(선택)</span></label><input id="origin-detail" name="originDetail" autocomplete="address-line2" placeholder="동·호수, 건물명 등"></div>
+                <div class="address-group"><label for="destination">도착지 주소</label><div class="address-input-row"><input id="destination" name="destination" required readonly autocomplete="street-address" aria-describedby="destination-error"><button type="button" data-address-target="destination">주소 검색</button></div><p class="field-feedback" id="destination-error" data-error-for="destination" aria-live="polite"></p><label for="destination-detail">도착지 상세주소 <span>(선택)</span></label><input id="destination-detail" name="destinationDetail" autocomplete="address-line2" placeholder="동·호수, 건물명 등"></div>
               </div>
             </div>
           </fieldset>
@@ -225,8 +227,10 @@
               <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
               <div class="chat-body">
                 <p class="bot-bubble">상담을 위해 이름과 연락처만 남겨주세요.</p>
-                <label>이름<input name="name" required autocomplete="name"></label>
-                <label>휴대폰 번호<input name="phone" type="tel" required inputmode="tel" autocomplete="tel" pattern="01[0-9]-?\d{3,4}-?\d{4}" placeholder="010-1234-5678" title="휴대폰 번호를 숫자와 하이픈으로 입력해주세요."></label>
+                <label>이름<input name="name" required autocomplete="name" aria-describedby="name-error"></label>
+                <p class="field-feedback" id="name-error" data-error-for="name" aria-live="polite"></p>
+                <label>휴대폰 번호<input name="phone" type="tel" required maxlength="13" inputmode="tel" autocomplete="tel" pattern="01[0-9]-\d{3,4}-\d{4}" placeholder="010-1234-5678" title="휴대폰 번호를 숫자와 하이픈으로 입력해주세요." aria-describedby="phone-error"></label>
+                <p class="field-feedback" id="phone-error" data-error-for="phone" aria-live="polite"></p>
                 <div class="consent-row">
                   <label class="check"><input name="consent" type="checkbox" required> 상담을 위한 개인정보 수집에 동의합니다.</label>
                   <a class="consent-policy" href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>
@@ -239,14 +243,15 @@
             <div class="chat-layout">
               <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
               <div class="chat-body">
-                <p class="bot-bubble">견적 신청이 정상 접수되었습니다! 담당 매니저가 조건을 확인한 뒤 빠르게 연락드릴게요.</p>
+                <p class="bot-bubble">견적 신청이 접수되었습니다! 아래 접수 내용과 다음 안내를 확인해주세요.</p>
                 <div class="receipt-banner" id="receipt-banner">
                   <div class="receipt-header">
                     <span class="receipt-label">접수 번호</span>
-                    <strong class="receipt-number" id="receipt-number">EST-20260910-1001</strong>
+                    <strong class="receipt-number" id="receipt-number"></strong>
                   </div>
                   <span class="receipt-badge">접수 완료</span>
                 </div>
+                <ul class="next-steps" id="next-steps" hidden></ul>
                 <div class="summary-card" id="summary-card"><ul class="summary-list" id="summary-list"></ul></div>
                 <p class="receipt-note">입력하신 이사 조건이 정상 등록되었으며, 브라우저에 임시저장된 내역은 안전하게 정리되었습니다.</p>
                 <div class="summary-actions">

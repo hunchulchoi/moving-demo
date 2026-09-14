@@ -206,3 +206,121 @@ test("POST /api/estimates records consent timestamp, purpose, and excludes them 
   });
 });
 
+
+test("POST /api/estimates accepts free-text address labels", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "household",
+        moveSize: "m",
+        originLabel: "서울 마포구 월드컵북로 1 101동 202호",
+        destinationLabel: "경기 성남시 분당구 판교역로 235",
+        moveDate: null,
+        name: "김라벨",
+        phone: "01012345678",
+        consentVersion: "privacy-2026-09-11",
+        idempotencyKey: "key-label-path-1",
+      }),
+    });
+    assert.equal(res.status, 201);
+    const body = await json(res);
+    assert.match(body.estimateId, /^est_/);
+    assert.equal(body.summary.originLabel, "서울 마포구 월드컵북로 1 101동 202호");
+    assert.ok(body.price.isMock);
+
+    const preview = await fetch(`${base}/api/estimates/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "household",
+        moveSize: "m",
+        originLabel: "서울 마포구 월드컵북로 1",
+        destinationLabel: "경기 성남시 분당구 판교역로 235",
+        moveDate: null,
+      }),
+    });
+    assert.equal(preview.status, 200);
+    const previewBody = await json(preview);
+    assert.ok(previewBody.factors.includes("지역미상"));
+  });
+});
+
+test("POST /api/estimates requires an address id or label for each side", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "s",
+        moveDate: null,
+        name: "김없음",
+        phone: "01012345678",
+        consentVersion: "privacy-2026-09-11",
+        idempotencyKey: "key-no-address-1",
+      }),
+    });
+    assert.equal(res.status, 422);
+    const body = await json(res);
+    assert.equal(body.error.code, "validation_error");
+    assert.ok(body.error.fields.originId);
+    assert.ok(body.error.fields.destinationId);
+  });
+});
+
+test("POST /api/estimates falls back to a label when the id is unknown", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "xs",
+        originId: "addr_unknown_x",
+        originLabel: "서울 강남구 테헤란로 1",
+        destinationId: "addr_seoul_mapo_1",
+        moveDate: null,
+        name: "김대체",
+        phone: "01012345678",
+        consentVersion: "privacy-2026-09-11",
+        idempotencyKey: "key-id-fallback-1",
+      }),
+    });
+    assert.equal(res.status, 201);
+  });
+});
+
+test("POST /api/estimates replays identical submissions and rejects key reuse with a different body", async () => {
+  await withServer(async (base) => {
+    const payload = {
+      moveType: "studio",
+      moveSize: "s",
+      originLabel: "서울 강남구 테헤란로 1",
+      destinationLabel: "서울 마포구 월드컵북로 1",
+      moveDate: null,
+      name: "김멱등",
+      phone: "01012345678",
+      consentVersion: "privacy-2026-09-11",
+      idempotencyKey: "key-idem-1",
+    };
+    const post = () => fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const first = await json(await post());
+    const second = await json(await post());
+    assert.equal(first.estimateId, second.estimateId);
+
+    const conflict = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...payload, name: "다른이름" }),
+    });
+    assert.equal(conflict.status, 409);
+    const body = await json(conflict);
+    assert.equal(body.error.code, "idempotency_conflict");
+  });
+});

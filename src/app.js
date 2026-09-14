@@ -110,6 +110,7 @@ const formatPhoneNumber = (value) => {
   const digits = String(value || "").replace(/\D/g, "").slice(0, 11);
   if (digits.length <= 3) return digits;
   if (digits.length <= 7) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+  if (digits.length === 10) return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
   return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
 };
 
@@ -324,27 +325,33 @@ const setStatus = (message, variant) => {
   status.textContent = message;
   if (message && variant) toast(message, variant);
 };
-const clearFieldErrors = () => fieldsForCurrentStep().forEach((field) => {
+const clearFieldError = (field) => {
+  if (!field) return;
   field.removeAttribute("aria-invalid");
   field.classList.remove("input-shake");
+  if (!field.name) return;
   const feedback = form.querySelector(`[data-error-for="${field.name}"]`);
   if (feedback) feedback.textContent = "";
-});
-const markFieldInvalid = (field) => {
+};
+const clearFieldErrors = () => fieldsForCurrentStep().forEach(clearFieldError);
+const fieldErrorMessages = {
+  name: "이름을 입력해주세요.",
+  phone: "휴대폰 번호를 010-1234-5678 형식으로 입력해주세요.",
+};
+const setFieldError = (field, message) => {
+  if (!field) return;
   field.setAttribute("aria-invalid", "true");
   field.classList.remove("input-shake");
   void field.offsetWidth;
   field.classList.add("input-shake");
-  const feedback = form.querySelector(`[data-error-for="${field.name}"]`);
-  if (feedback) feedback.textContent = field.name === "phone" ? "휴대폰 번호를 010-1234-5678 형식으로 입력해주세요." : "이름을 입력해주세요.";
+  const feedback = field.name ? form.querySelector(`[data-error-for="${field.name}"]`) : null;
+  if (feedback && message) feedback.textContent = message;
 };
+const markFieldInvalid = (field) => setFieldError(field, fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.");
 const validateContactField = (field) => {
   if (!field || (field.name !== "name" && field.name !== "phone")) return true;
   if (field.checkValidity()) {
-    field.removeAttribute("aria-invalid");
-    field.classList.remove("input-shake");
-    const feedback = form.querySelector(`[data-error-for="${field.name}"]`);
-    if (feedback) feedback.textContent = "";
+    clearFieldError(field);
     return true;
   }
   markFieldInvalid(field);
@@ -364,6 +371,134 @@ const syncDateFlexibility = () => {
   updateDateDisplay();
 };
 let currentReceiptNumber = "";
+let lastEstimate = null;
+
+const MOVE_TYPE_MAP = {
+  "원룸·소형 이사": "studio",
+  "가정 이사": "household",
+  "보관 이사": "storage",
+  "소형 사무실 이사": "office",
+};
+const MOVE_SIZE_MAP = { "잘 모르겠어요": "xs", "소형": "s", "중간": "m", "많음": "l" };
+const CONSENT_VERSION = "privacy-2026-09-11";
+
+const joinAddress = (base, detail) => [base, detail]
+  .map((v) => String(v || "").trim())
+  .filter(Boolean)
+  .join(" ");
+
+const buildEstimatePayload = () => ({
+  moveType: MOVE_TYPE_MAP[form.elements.moveType.value] || "",
+  moveSize: MOVE_SIZE_MAP[form.elements.moveSize.value] || "",
+  originLabel: joinAddress(form.elements.origin.value, form.elements.originDetail.value),
+  destinationLabel: joinAddress(form.elements.destination.value, form.elements.destinationDetail.value),
+  moveDate: dateUnknown.checked ? null : (dateInput.value || null),
+  name: String(form.elements.name.value || "").trim(),
+  phone: String(form.elements.phone.value || "").replace(/\D/g, ""),
+  consentVersion: CONSENT_VERSION,
+});
+
+const hashEstimatePayload = (payload) => {
+  const json = JSON.stringify(payload, Object.keys(payload).sort());
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < json.length; i += 1) {
+    const ch = json.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+};
+
+const serverFieldMap = {
+  moveType: "moveType",
+  moveSize: "moveSize",
+  originId: "origin",
+  originLabel: "origin",
+  destinationId: "destination",
+  destinationLabel: "destination",
+  moveDate: "moveDate",
+  name: "name",
+  phone: "phone",
+};
+const fieldSteps = { moveType: 0, moveSize: 0, origin: 1, destination: 1, moveDate: 2, name: 3, phone: 3 };
+
+const applyServerFieldErrors = (fields) => {
+  const globalMessages = [];
+  const pending = [];
+  let targetStep = null;
+  Object.entries(fields).forEach(([key, message]) => {
+    const formName = serverFieldMap[key];
+    if (!formName) {
+      globalMessages.push(String(message));
+      return;
+    }
+    const step = fieldSteps[formName];
+    if (targetStep === null || step < targetStep) targetStep = step;
+    pending.push({ formName, message: String(message) });
+  });
+  if (targetStep !== null && targetStep !== current) {
+    current = targetStep;
+    render();
+  }
+  pending.forEach(({ formName, message }) => {
+    if (formName === "moveDate") {
+      setFieldError(dateDisplay, null);
+      globalMessages.push(message);
+      return;
+    }
+    const field = form.elements[formName];
+    if (field) setFieldError(field, message);
+    else globalMessages.push(message);
+  });
+  error.textContent = globalMessages.length ? globalMessages.join(" ") : "입력값을 확인해주세요.";
+  setStatus("입력 내용을 확인해주세요. 서버에서 오류를 반환했습니다.", "error");
+  const firstField = pending
+    .map(({ formName }) => (formName === "moveDate" ? dateDisplay : form.elements[formName]))
+    .find(Boolean);
+  firstField?.focus?.();
+};
+
+const submitEstimate = async () => {
+  transitionLocked = true;
+  const nextBtn = form.querySelector('[data-action="next"]');
+  if (nextBtn) nextBtn.disabled = true;
+  setStatus("견적을 접수하고 있습니다…");
+  try {
+    const payload = buildEstimatePayload();
+    const response = await fetch("/api/estimates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, idempotencyKey: `est-${hashEstimatePayload(payload)}` }),
+    });
+    const body = await response.json().catch(() => null);
+    if (response.status === 201 && body?.estimateId) {
+      currentReceiptNumber = body.estimateId;
+      lastEstimate = body;
+      clearDraft();
+      advanceStep();
+      return;
+    }
+    if (response.status === 422 && body?.error?.code === "validation_error" && body.error.fields) {
+      applyServerFieldErrors(body.error.fields);
+      return;
+    }
+    const message = body?.error?.code === "unserviceable"
+      ? "아직 서비스하지 않는 지역입니다. 입력한 조건은 유지되니 상담 채널로 문의해주세요."
+      : "접수에 실패했습니다. 입력 내용은 그대로 유지되니 다시 시도해주세요.";
+    error.textContent = message;
+    setStatus(message, "error");
+  } catch {
+    const message = "네트워크 오류로 접수하지 못했습니다. 입력 내용은 그대로 유지되니 다시 시도해주세요.";
+    error.textContent = message;
+    setStatus(message, "error");
+  } finally {
+    transitionLocked = false;
+    if (nextBtn) nextBtn.disabled = false;
+  }
+};
 
 const clearDraft = () => {
   try { localStorage.removeItem(draftKey); } catch {}
@@ -371,6 +506,7 @@ const clearDraft = () => {
 };
 
 const saveDraft = (explicit = false) => {
+  if (current >= 4) return;
   const draft = Object.fromEntries(draftFields.map((name) => {
     const field = form.elements[name];
     if (!field) return [name, ""];
@@ -516,14 +652,38 @@ const render = ({ focusStep = false } = {}) => {
       const originText = [form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ") || "미입력";
       const destText = [form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ") || "미입력";
       const dateText = dateUnknown.checked ? "미정" : (formatDateWithDay(dateInput.value) || "미입력");
-      summaryList.innerHTML = `
-        <li><strong>접수 번호</strong><span class="receipt-tag">${currentReceiptNumber || "접수 완료"}</span></li>
-        <li><strong>이사 유형</strong><span>${form.elements.moveType.value || "미입력"}</span></li>
-        <li><strong>짐 규모</strong><span>${form.elements.moveSize.value || "미입력"}</span></li>
-        <li><strong>출발지</strong><span>${originText}</span></li>
-        <li><strong>도착지</strong><span>${destText}</span></li>
-        <li><strong>이사 예정일</strong><span>${dateText}</span></li>
-      `;
+      const addRow = (label, value, valueClass) => {
+        const li = document.createElement("li");
+        const strong = document.createElement("strong");
+        strong.textContent = label;
+        const span = document.createElement("span");
+        if (valueClass) span.className = valueClass;
+        span.textContent = value;
+        li.append(strong, span);
+        summaryList.append(li);
+      };
+      summaryList.replaceChildren();
+      addRow("접수 번호", currentReceiptNumber || "접수 완료", "receipt-tag");
+      addRow("이사 유형", form.elements.moveType.value || "미입력");
+      addRow("짐 규모", form.elements.moveSize.value || "미입력");
+      addRow("출발지", originText);
+      addRow("도착지", destText);
+      addRow("이사 예정일", dateText);
+      if (lastEstimate?.price) {
+        const won = (n) => `${new Intl.NumberFormat("ko-KR").format(n)}원`;
+        addRow("모의 견적 금액", `${won(lastEstimate.price.min)} ~ ${won(lastEstimate.price.max)}`);
+        addRow("금액 안내", lastEstimate.price.disclaimer || "데모용 모의 금액. 실제 견적 아님.");
+      }
+    }
+    const nextStepsList = form.querySelector("#next-steps");
+    if (nextStepsList) {
+      const stepItems = Array.isArray(lastEstimate?.nextSteps) ? lastEstimate.nextSteps : [];
+      nextStepsList.replaceChildren(...stepItems.map((text) => {
+        const li = document.createElement("li");
+        li.textContent = String(text);
+        return li;
+      }));
+      nextStepsList.hidden = !stepItems.length;
     }
     conditionSummary.value = buildConditionSummary();
     setStatus("현재 입력 조건을 확인했습니다. 견적 신청이 정상 접수되었습니다.", "success");
@@ -649,11 +809,11 @@ const openPostcode = async (targetName) => {
   }).embed(postcodeContainer);
 };
 
-form.addEventListener("input", () => { clearFieldErrors(); updateDateDisplay(); saveDraft(); });
+form.addEventListener("input", (event) => { clearFieldError(event.target); updateDateDisplay(); saveDraft(); });
 form.addEventListener("change", (event) => {
   if (event.target.name === "dateUnknown") syncDateFlexibility();
   updateDateDisplay();
-  clearFieldErrors();
+  clearFieldError(event.target);
   saveDraft();
 });
 form.addEventListener("click", async (event) => {
@@ -726,6 +886,7 @@ form.addEventListener("click", async (event) => {
     form.reset();
     clearDraft();
     currentReceiptNumber = "";
+    lastEstimate = null;
     datePromptAnswered = false;
     current = 0;
     render({ focusStep: true });
@@ -751,8 +912,8 @@ form.addEventListener("click", async (event) => {
   }
 
   if (current === 3) {
-    currentReceiptNumber = `EST-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(1000 + Math.random() * 9000)}`;
-    clearDraft();
+    await submitEstimate();
+    return;
   }
 
   advanceStep();

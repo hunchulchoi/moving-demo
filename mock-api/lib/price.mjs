@@ -10,12 +10,21 @@ const BASE = {
 
 const DISCLAIMER = "데모용 모의 금액. 실제 견적 아님.";
 
+const nonEmpty = (v) => typeof v === "string" && v.trim().length > 0;
+const labelOk = (v) => nonEmpty(v) && v.trim().length <= 200;
+
 export function validateEstimateInput(body, { requireContact = false } = {}) {
   const fields = {};
   if (!MOVE_TYPES.has(body?.moveType)) fields.moveType = "허용되지 않는 이사 유형입니다.";
   if (!MOVE_SIZES.has(body?.moveSize)) fields.moveSize = "허용되지 않는 규모입니다.";
-  if (!body?.originId) fields.originId = "출발 주소가 필요합니다.";
-  if (!body?.destinationId) fields.destinationId = "도착 주소가 필요합니다.";
+  if (!nonEmpty(body?.originId) && body?.originLabel !== undefined && body?.originLabel !== null && !labelOk(body.originLabel)) {
+    fields.originLabel = "출발 주소 형식이 올바르지 않습니다.";
+  }
+  if (!nonEmpty(body?.destinationId) && body?.destinationLabel !== undefined && body?.destinationLabel !== null && !labelOk(body.destinationLabel)) {
+    fields.destinationLabel = "도착 주소 형식이 올바르지 않습니다.";
+  }
+  if (!nonEmpty(body?.originId) && !nonEmpty(body?.originLabel)) fields.originId = "출발 주소가 필요합니다.";
+  if (!nonEmpty(body?.destinationId) && !nonEmpty(body?.destinationLabel)) fields.destinationId = "도착 주소가 필요합니다.";
   if (body?.moveDate !== null && body?.moveDate !== undefined) {
     if (typeof body.moveDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.moveDate)) {
       fields.moveDate = "날짜는 YYYY-MM-DD 또는 null 이어야 합니다.";
@@ -34,12 +43,16 @@ export function computeMockPrice({ moveType, moveSize, origin, destination, move
   let base = BASE[moveType][moveSize];
   const factors = ["규모"];
 
-  if (origin.regionCode !== destination.regionCode) {
-    base = Math.round(base * 1.15);
-    factors.push("거리");
+  if (origin.regionCode && destination.regionCode) {
+    if (origin.regionCode !== destination.regionCode) {
+      base = Math.round(base * 1.15);
+      factors.push("거리");
+    } else {
+      base = Math.round(base * 1.03);
+      factors.push("동일지역");
+    }
   } else {
-    base = Math.round(base * 1.03);
-    factors.push("동일지역");
+    factors.push("지역미상");
   }
 
   let max = Math.round(base * 1.4);

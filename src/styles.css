@@ -578,6 +578,18 @@ dialog.estimate-modal form {
   box-shadow: 0 0 0 3px rgb(242 106 79 / 0.18);
   outline: none;
 }
+.estimate-shell input[aria-invalid="true"], .estimate-shell select[aria-invalid="true"] {
+  border-color: #c62828;
+}
+.input-shake { animation: input-shake 0.32s ease; }
+@keyframes input-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .input-shake { animation: none; }
+}
 .estimate-shell .check { display: flex; align-items: center; font-size: .9rem; }
 .estimate-shell .check input { min-height: 20px; width: 20px; }
 .consent-row { display: grid; gap: 4px; justify-items: start; }
