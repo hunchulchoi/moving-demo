@@ -31,6 +31,52 @@ const SWEETALERT_SCRIPT_URL = "vendor/sweetalert2.all.min.js";
 let sweetAlertScriptPromise = null;
 
 const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
+const SAME_ADDRESS_MESSAGE = "출발지와 도착지는 서로 다른 위치를 선택해주세요.";
+
+const toLocalISODate = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const addOneCalendarYear = (date) => {
+  const year = date.getFullYear() + 1;
+  const month = date.getMonth();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return new Date(year, month, Math.min(date.getDate(), lastDay));
+};
+
+const syncMoveDateBounds = () => {
+  const today = new Date();
+  dateInput.min = toLocalISODate(today);
+  dateInput.max = toLocalISODate(addOneCalendarYear(today));
+};
+
+const normalizeAddress = (value) => String(value || "")
+  .normalize("NFKC")
+  .trim()
+  .replace(/\s+/g, " ")
+  .toLocaleLowerCase("ko-KR");
+
+const syncDistinctAddressValidity = () => {
+  const origin = form.elements.origin;
+  const destination = form.elements.destination;
+  const same = Boolean(origin.value && destination.value)
+    && normalizeAddress(origin.value) === normalizeAddress(destination.value);
+  origin.setCustomValidity(same ? SAME_ADDRESS_MESSAGE : "");
+  destination.setCustomValidity(same ? SAME_ADDRESS_MESSAGE : "");
+  return !same;
+};
+
+const isFieldInvalid = (field) => {
+  if (field.name === "origin" || field.name === "destination") {
+    return !String(field.value || "").trim() || !syncDistinctAddressValidity();
+  }
+  return !field.checkValidity();
+};
+
+syncMoveDateBounds();
 
 const formatDateWithDay = (dateStr) => {
   if (!dateStr || typeof dateStr !== "string") return "";
@@ -344,10 +390,23 @@ const setFieldError = (field, message) => {
   field.classList.remove("input-shake");
   void field.offsetWidth;
   field.classList.add("input-shake");
-  const feedback = field.name ? form.querySelector(`[data-error-for="${field.name}"]`) : null;
+  const errorFor = field.name || field.dataset.errorFor;
+  const feedback = errorFor ? form.querySelector(`[data-error-for="${errorFor}"]`) : null;
   if (feedback && message) feedback.textContent = message;
 };
-const markFieldInvalid = (field) => setFieldError(field, fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.");
+const validationMessageFor = (field) => {
+  if (field.name === "origin" || field.name === "destination") {
+    if (!syncDistinctAddressValidity()) return SAME_ADDRESS_MESSAGE;
+    return `${field.name === "origin" ? "출발지" : "도착지"} 주소를 선택해주세요.`;
+  }
+  if (field.name === "moveDate" || field.dataset.errorFor === "moveDate") {
+    if (dateInput.validity.rangeUnderflow) return "과거 날짜는 이사 예정일로 선택할 수 없어요.";
+    if (dateInput.validity.rangeOverflow) return "이사 예정일은 오늘부터 1년 후까지 선택할 수 있어요.";
+    return "이사 예정일을 선택해주세요.";
+  }
+  return fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.";
+};
+const markFieldInvalid = (field) => setFieldError(field, validationMessageFor(field));
 const validateContactField = (field) => {
   if (!field || (field.name !== "name" && field.name !== "phone")) return true;
   if (field.checkValidity()) {
@@ -445,8 +504,7 @@ const applyServerFieldErrors = (fields) => {
   }
   pending.forEach(({ formName, message }) => {
     if (formName === "moveDate") {
-      setFieldError(dateDisplay, null);
-      globalMessages.push(message);
+      setFieldError(dateDisplay, message);
       return;
     }
     const field = form.elements[formName];
@@ -617,6 +675,8 @@ const shareConditionSummary = async () => {
 };
 
 const render = ({ focusStep = false } = {}) => {
+  syncMoveDateBounds();
+  syncDistinctAddressValidity();
   steps.forEach((step, index) => { step.hidden = index !== current; });
   progress.textContent = `${current + 1}/5 · ${progressMessages[current]}`;
   form.querySelectorAll(".estimate-stepper li").forEach((item, index) => {
@@ -693,7 +753,7 @@ const render = ({ focusStep = false } = {}) => {
   if (focusStep) queueMicrotask(() => steps[current].querySelector("select, input, button")?.focus());
 };
 
-const findInvalidField = () => fieldsForCurrentStep().find((field) => !field.checkValidity());
+const findInvalidField = () => fieldsForCurrentStep().find(isFieldInvalid);
 
 const selectedAddress = (data) => {
   if (data.userSelectedType === "R" && data.roadAddress) return data.roadAddress;
@@ -797,7 +857,12 @@ const openPostcode = async (targetName) => {
           detailInput.scrollIntoView({ block: "nearest", behavior: "instant" });
         }
       }, 0);
-      setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.", "success");
+      if (!syncDistinctAddressValidity()) {
+        setFieldError(form.elements[activeAddressTarget], SAME_ADDRESS_MESSAGE);
+        setStatus(SAME_ADDRESS_MESSAGE, "error");
+      } else {
+        setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.", "success");
+      }
     },
     onresize(size) {
       if (window.innerWidth > 700) {
@@ -809,7 +874,12 @@ const openPostcode = async (targetName) => {
   }).embed(postcodeContainer);
 };
 
-form.addEventListener("input", (event) => { clearFieldError(event.target); updateDateDisplay(); saveDraft(); });
+form.addEventListener("input", (event) => {
+  clearFieldError(event.target);
+  if (event.target.name === "origin" || event.target.name === "destination") syncDistinctAddressValidity();
+  updateDateDisplay();
+  saveDraft();
+});
 form.addEventListener("change", (event) => {
   if (event.target.name === "dateUnknown") syncDateFlexibility();
   updateDateDisplay();
@@ -840,7 +910,7 @@ form.addEventListener("click", async (event) => {
     if (nextMove === "advance") {
       const invalidField = findInvalidField();
       if (invalidField) {
-        fieldsForCurrentStep().filter((field) => !field.checkValidity()).forEach(markFieldInvalid);
+        fieldsForCurrentStep().filter(isFieldInvalid).forEach(markFieldInvalid);
         error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
         return;
       }
@@ -904,7 +974,7 @@ form.addEventListener("click", async (event) => {
 
   const invalidField = findInvalidField();
   if (invalidField) {
-    fieldsForCurrentStep().filter((field) => !field.checkValidity()).forEach(markFieldInvalid);
+    fieldsForCurrentStep().filter(isFieldInvalid).forEach(markFieldInvalid);
     error.textContent = "필수 항목을 확인한 뒤 다시 시도해주세요.";
     setStatus("입력하지 않은 항목이 있습니다. 표시된 항목을 확인해주세요.", "error");
     invalidField.focus();

@@ -209,12 +209,13 @@
                 <div class="date-input-wrap" data-follow="moveDate" hidden>
                   <label for="move-date-display">이사 예정일</label>
                   <div class="date-picker-box" id="date-picker-box">
-                    <input type="text" id="move-date-display" class="date-display-input" placeholder="연도-월-일(요일) 선택 (예: 2026-09-10)" readonly required>
+                    <input type="text" id="move-date-display" class="date-display-input" placeholder="연도-월-일(요일) 선택" readonly required aria-describedby="move-date-error" data-error-for="moveDate">
                     <button type="button" class="date-picker-btn" id="date-picker-btn" aria-label="달력에서 날짜 선택" tabindex="-1">
                       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     </button>
                     <input id="move-date-input" name="moveDate" type="date" required class="native-date-hidden" tabindex="-1" aria-hidden="true">
                   </div>
+                  <p class="field-feedback" id="move-date-error" data-error-for="moveDate" aria-live="polite"></p>
                   <span class="date-badge" id="date-badge" aria-live="polite" hidden></span>
                 </div>
                 <label class="choice-source"><input name="dateUnknown" type="checkbox"> 날짜는 아직 정해지지 않았어요.</label>

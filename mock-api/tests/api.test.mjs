@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
 import { createServer } from "../server.mjs";
+import { getMoveDateBounds } from "../lib/price.mjs";
+
+const moveDateBounds = getMoveDateBounds();
+const shiftISODate = (isoDate, days) => {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, day + days));
+  return shifted.toISOString().slice(0, 10);
+};
 
 async function withServer(run) {
   const server = createServer();
@@ -53,7 +61,7 @@ test("POST /api/estimates/preview returns mock price without contact", async () 
         moveSize: "s",
         originId: "addr_seoul_gangnam_1",
         destinationId: "addr_seoul_mapo_1",
-        moveDate: "2026-10-01",
+        moveDate: moveDateBounds.min,
       }),
     });
     assert.equal(res.status, 200);
@@ -88,6 +96,53 @@ test("POST /api/estimates/preview rejects invalid enum", async () => {
   });
 });
 
+test("POST /api/estimates/preview rejects the same origin and destination", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/estimates/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "s",
+        originId: "addr_seoul_gangnam_1",
+        destinationId: "addr_seoul_gangnam_1",
+        moveDate: null,
+      }),
+    });
+    assert.equal(res.status, 422);
+    const body = await json(res);
+    assert.equal(body.error.code, "validation_error");
+    assert.match(body.error.fields.destinationId, /서로 다른 위치/);
+  });
+});
+
+test("POST /api/estimates/preview accepts date boundaries and rejects dates outside them", async () => {
+  await withServer(async (base) => {
+    const request = (moveDate) => fetch(`${base}/api/estimates/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "s",
+        originId: "addr_seoul_gangnam_1",
+        destinationId: "addr_seoul_mapo_1",
+        moveDate,
+      }),
+    });
+
+    assert.equal((await request(moveDateBounds.min)).status, 200);
+    assert.equal((await request(moveDateBounds.max)).status, 200);
+
+    const past = await request(shiftISODate(moveDateBounds.min, -1));
+    assert.equal(past.status, 422);
+    assert.match((await json(past)).error.fields.moveDate, /과거 날짜/);
+
+    const tooFar = await request(shiftISODate(moveDateBounds.max, 1));
+    assert.equal(tooFar.status, 422);
+    assert.match((await json(tooFar)).error.fields.moveDate, /1년 후/);
+  });
+});
+
 test("POST /api/estimates creates estimate without echoing phone", async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/api/estimates`, {
@@ -98,7 +153,7 @@ test("POST /api/estimates creates estimate without echoing phone", async () => {
         moveSize: "m",
         originId: "addr_seoul_gangnam_1",
         destinationId: "addr_seoul_mapo_1",
-        moveDate: "2026-10-02",
+        moveDate: moveDateBounds.min,
         name: "홍길동",
         phone: "01012345678",
         consentVersion: "2026-09-08",
@@ -157,7 +212,7 @@ test("POST /api/estimates rejects unserviceable address", async () => {
         moveSize: "s",
         originId: "addr_busan_haeundae_1",
         destinationId: "addr_seoul_mapo_1",
-        moveDate: "2026-10-01",
+        moveDate: moveDateBounds.min,
         name: "박불가",
         phone: "01011112222",
         consentVersion: "2026-09-08",
@@ -180,7 +235,7 @@ test("POST /api/estimates records consent timestamp, purpose, and excludes them 
         moveSize: "s",
         originId: "addr_seoul_gangnam_1",
         destinationId: "addr_seoul_mapo_1",
-        moveDate: "2026-10-01",
+        moveDate: moveDateBounds.min,
         name: "이지은",
         phone: "01055554444",
         consentVersion: "2026-09-08",

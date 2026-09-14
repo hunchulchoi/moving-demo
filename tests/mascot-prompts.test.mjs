@@ -35,7 +35,7 @@ test("invalid contact fields are marked and shaken", async () => {
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
   assert.match(app, /const markFieldInvalid = \(field\) =>/);
-  assert.match(app, /fieldsForCurrentStep\(\)\.filter\(\(field\) => !field\.checkValidity\(\)\)\.forEach\(markFieldInvalid\)/);
+  assert.match(app, /fieldsForCurrentStep\(\)\.filter\(isFieldInvalid\)\.forEach\(markFieldInvalid\)/);
   assert.match(css, /input\[aria-invalid="true"\][\s\S]*border-color: #c62828/);
   assert.match(css, /\.input-shake \{ animation: input-shake/);
 });

@@ -155,6 +155,19 @@ test("estimate flow gathers conditions before contact information", async () => 
   assert.ok(html.includes('pattern="01[0-9]-\\d{3,4}-\\d{4}"'));
 });
 
+test("estimate flow rejects identical locations and limits the move date to one year", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(html, /id="move-date-error"/);
+  assert.match(app, /syncDistinctAddressValidity/);
+  assert.match(app, /const isFieldInvalid = \(field\) =>/);
+  assert.match(app, /fieldsForCurrentStep\(\)\.find\(isFieldInvalid\)/);
+  assert.match(app, /출발지와 도착지는 서로 다른 위치/);
+  assert.match(app, /dateInput\.min = toLocalISODate\(today\)/);
+  assert.match(app, /dateInput\.max = toLocalISODate\(addOneCalendarYear\(today\)\)/);
+});
+
 test("estimate flow exposes recoverable error and completion states", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
