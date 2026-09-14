@@ -40,6 +40,7 @@ test("container build includes build-script inputs", async () => {
   assert.match(dockerfile, /COPY nginx\.conf/);
   assert.match(nginx, /Content-Security-Policy/);
   assert.match(nginx, /img-src 'self' data: blob:/);
+  assert.match(nginx, /client_max_body_size 11m;/);
   assert.match(nginx, /X-Frame-Options/);
   assert.match(nginx, /X-Content-Type-Options/);
   assert.match(nginx, /error_page 404 \/404\.html/);

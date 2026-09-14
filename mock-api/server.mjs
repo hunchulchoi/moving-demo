@@ -233,20 +233,26 @@ export function createServer({ store = createStore() } = {}) {
         }
 
         const ownerToken = uploadSession(req);
-        const photoCheck = validatePhotoIds(body.photoIds, store, ownerToken);
-        if (photoCheck.fields) {
-          sendError(res, 422, "validation_error", "사진 업로드 정책을 확인하세요.", photoCheck.fields);
-          return;
-        }
-
         const fingerprint = JSON.stringify(body, Object.keys(body).sort());
         const existing = store.getByIdempotencyKey(body.idempotencyKey);
         if (existing) {
+          if (existing.record._photoIds?.length && existing.record._uploadSession !== ownerToken) {
+            sendError(res, 422, "validation_error", "사진 업로드 정책을 확인하세요.", {
+              photoIds: "현재 견적에서 업로드한 사진만 등록할 수 있습니다.",
+            });
+            return;
+          }
           if (existing.fingerprint !== fingerprint) {
             sendError(res, 409, "idempotency_conflict", "같은 키로 다른 요청이 접수되었습니다.");
             return;
           }
           send(res, 201, publicEstimate(existing.record));
+          return;
+        }
+
+        const photoCheck = validatePhotoIds(body.photoIds, store, ownerToken);
+        if (photoCheck.fields) {
+          sendError(res, 422, "validation_error", "사진 업로드 정책을 확인하세요.", photoCheck.fields);
           return;
         }
 
@@ -275,6 +281,7 @@ export function createServer({ store = createStore() } = {}) {
             moveDate: body.moveDate ?? null,
           },
           _photoIds: [],
+          _uploadSession: photoCheck.photoIds.length ? ownerToken : null,
           // contact kept in memory only; never returned
           _contact: {
             name: body.name,

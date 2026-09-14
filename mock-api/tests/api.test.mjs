@@ -486,12 +486,18 @@ test("photo IDs can only be deleted or linked by their upload session", async ()
     assert.equal(estimate.status, 422);
     assert.match((await json(estimate)).error.fields.photoIds, /현재 견적/);
 
-    const ownerEstimate = await fetch(`${base}/api/estimates`, {
+    const ownerRequest = () => fetch(`${base}/api/estimates`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-upload-session": uploadToken },
       body: JSON.stringify({ ...estimatePayload, idempotencyKey: "photo-owner-submit" }),
     });
+    const ownerEstimate = await ownerRequest();
     assert.equal(ownerEstimate.status, 201);
+    const ownerBody = await json(ownerEstimate);
+
+    const replay = await ownerRequest();
+    assert.equal(replay.status, 201);
+    assert.equal((await json(replay)).estimateId, ownerBody.estimateId);
 
     const linkedDelete = await fetch(`${base}/api/photos/${photoId}`, {
       method: "DELETE",
