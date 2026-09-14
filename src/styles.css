@@ -444,6 +444,32 @@ dialog.estimate-modal form {
   clip: rect(0 0 0 0);
 }
 .chat-thread { display: grid; gap: 10px; margin: 0 0 16px; }
+.estimate-state { margin: 0 0 16px; }
+.estimate-state-card {
+  width: min(100%, 36rem);
+  padding: 14px 16px;
+  border-radius: 16px 16px 16px 4px;
+  background: #fff;
+  box-shadow: 0 8px 18px rgb(24 43 73 / 0.06);
+}
+.estimate-state-card h3 { margin: 0 0 8px; color: #182b49; font-size: 1rem; }
+.estimate-state-card p { margin: 4px 0; line-height: 1.5; }
+.estimate-state-kicker { color: #5f6370; font-size: .78rem; font-weight: 800; }
+#estimate-preview-price { display: block; color: #182b49; font-size: 1.2rem; }
+#estimate-preview-disclaimer { color: #a62929; font-size: .86rem; font-weight: 800; }
+.estimate-exception .estimate-state-card { border: 1px solid rgb(166 41 41 / .24); }
+.estimate-state-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.estimate-state-actions button {
+  min-height: 44px;
+  border: 1px solid #182b49;
+  border-radius: 10px;
+  padding: 0 14px;
+  color: #182b49;
+  background: #fff;
+  font: inherit;
+  font-weight: 800;
+}
+.estimate-state-actions button:last-child { border-color: #f26a4f; color: #fff; background: #f26a4f; }
 @keyframes chat-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
@@ -616,7 +642,6 @@ dialog.estimate-modal form {
   display: flex;
   align-items: center;
   width: 100%;
-  cursor: pointer;
 }
 .date-display-input {
   width: 100%;
@@ -629,7 +654,7 @@ dialog.estimate-modal form {
   font-weight: 700;
   color: #182b49;
   background: #fff;
-  cursor: pointer;
+  cursor: text;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .date-display-input::placeholder {
@@ -659,7 +684,9 @@ dialog.estimate-modal form {
   padding: 0;
   color: #182b49;
   cursor: pointer;
-  pointer-events: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
 }
 .date-picker-btn svg {
   width: 22px;
@@ -1711,6 +1738,55 @@ dialog.estimate-modal { background: #ede7f6; }
   object-fit: cover;
   border-radius: 6px;
   background: #edf0f4;
+}
+.photo-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 96px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  color: #596579;
+  background: #edf0f4;
+  font: inherit;
+  cursor: zoom-in;
+}
+.photo-thumb img { grid-area: 1 / 1; }
+.photo-fallback { grid-area: 1 / 1; padding: 8px; text-align: center; }
+.photo-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(24 43 73 / .82);
+}
+.photo-preview-panel {
+  width: min(100%, 680px);
+  max-height: calc(100% - 16px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fff;
+}
+.photo-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
+.photo-preview-head h3 { margin: 0; color: #182b49; font-size: 1rem; }
+.photo-preview-head button { min-width: 44px; min-height: 44px; border: 0; border-radius: 8px; background: #ede7f6; font: inherit; font-weight: 800; }
+.photo-preview-stage { min-height: 220px; display: grid; place-items: center; padding: 12px; overflow: auto; background: #edf0f4; }
+.photo-preview-stage p { max-width: 28rem; text-align: center; }
+.photo-preview-stage img { max-width: 100%; max-height: 70dvh; object-fit: contain; border-radius: 8px; }
+
+@media (max-width: 430px) {
+  .estimate-state-card { padding: 12px; }
+  .estimate-state-actions { display: grid; grid-template-columns: 1fr; }
+  .photo-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .address-input-row { grid-template-columns: 1fr; }
+  .address-input-row button { width: 100%; }
 }
 .photo-meta { display: grid; gap: 2px; margin: 0; min-width: 0; }
 .photo-name {

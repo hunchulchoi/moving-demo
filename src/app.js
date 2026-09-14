@@ -1,3 +1,10 @@
+import {
+  ESTIMATE_EXCEPTION_STATES,
+  parseMoveDate,
+  photoContentType,
+  validatePhotoSelection,
+} from "./estimate-policy.mjs";
+
 document.documentElement.classList.add("js-ready");
 
 const form = document.querySelector("#estimate-form");
@@ -9,14 +16,16 @@ const progressMessages = ["이사 조건을 알려주세요.", "출발과 도착
 const dateInput = form.elements.moveDate;
 const dateDisplay = form.querySelector("#move-date-display");
 const phoneInput = form.elements.phone;
-const datePickerBox = form.querySelector("#date-picker-box");
 const dateUnknown = form.elements.dateUnknown;
 const dateBadge = form.querySelector("#date-badge");
+const datePickerButton = form.querySelector("#date-picker-btn");
 const conditionSummary = document.querySelector("#condition-summary");
 const summaryFallback = document.querySelector(".summary-fallback");
 const estimateDialog = document.querySelector("#estimate-flow");
 const postcodeDialog = document.querySelector("#postcode-dialog");
 const postcodeContainer = document.querySelector("#postcode-container");
+const estimatePreview = document.querySelector("#estimate-preview");
+const estimateException = document.querySelector("#estimate-exception");
 let estimateOpener = null;
 let scrollLockCount = 0;
 const draftKey = "ongim-estimate-conditions";
@@ -24,8 +33,9 @@ const draftFields = ["moveType", "moveSize", "origin", "originDetail", "destinat
 let current = 0;
 let reviewing = false;
 let transitionLocked = false;
-let activeAddressTarget = null;
 let datePromptAnswered = false;
+let estimateExceptionKind = "";
+let estimateRetryMode = "preview";
 const POSTCODE_SCRIPT_URL = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
 let postcodeScriptPromise = null;
 const SWEETALERT_SCRIPT_URL = "vendor/sweetalert2.all.min.js";
@@ -69,11 +79,11 @@ const formatDateWithDay = (dateStr) => {
   return `${year}-${mm}-${dd}(${dayName})`;
 };
 
-const updateDateDisplay = () => {
+const updateDateDisplay = (force = false) => {
   if (dateDisplay) {
     if (dateUnknown.checked) {
       dateDisplay.value = "날짜 미정";
-    } else {
+    } else if (force || document.activeElement !== dateDisplay) {
       dateDisplay.value = formatDateWithDay(dateInput.value) || "";
     }
   }
@@ -102,14 +112,40 @@ const openDatePicker = () => {
   dateInput.click();
 };
 
-if (datePickerBox) {
-  datePickerBox.addEventListener("click", () => {
-    openDatePicker();
-  });
-}
+const commitDateDisplay = ({ format = true } = {}) => {
+  if (!dateDisplay || dateUnknown.checked) return true;
+  const result = parseMoveDate(dateDisplay.value, { min: dateInput.min, max: dateInput.max });
+  dateDisplay.setCustomValidity(result.error);
+  if (result.error) {
+    dateInput.value = "";
+    dateDisplay.dataset.validationMessage = result.error;
+    setFieldError(dateDisplay, result.error);
+    return false;
+  }
+  dateInput.value = result.value;
+  delete dateDisplay.dataset.validationMessage;
+  clearFieldError(dateDisplay);
+  if (format) updateDateDisplay(true);
+  saveDraft();
+  return true;
+};
+
+datePickerButton?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  openDatePicker();
+});
 if (dateDisplay) {
+  dateDisplay.addEventListener("input", () => {
+    commitDateDisplay({ format: false });
+  });
+  dateDisplay.addEventListener("blur", () => {
+    commitDateDisplay();
+  });
   dateDisplay.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitDateDisplay();
+    } else if (event.key === "ArrowDown" && event.altKey) {
       event.preventDefault();
       openDatePicker();
     }
@@ -117,12 +153,14 @@ if (dateDisplay) {
 }
 if (dateInput) {
   dateInput.addEventListener("change", () => {
-    updateDateDisplay();
+    dateDisplay?.setCustomValidity("");
+    updateDateDisplay(true);
     clearFieldErrors();
     saveDraft();
   });
   dateInput.addEventListener("input", () => {
-    updateDateDisplay();
+    dateDisplay?.setCustomValidity("");
+    updateDateDisplay(true);
     clearFieldErrors();
     saveDraft();
   });
@@ -143,14 +181,15 @@ if (phoneInput) {
   });
 }
 
-const PHOTO_MAX_COUNT = 10;
-const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-const PHOTO_ACCEPT = /^image\//;
 const photoInput = form.querySelector("#move-photos");
 const photoList = form.querySelector("#photo-list");
 const photoFeedback = form.querySelector('[data-error-for="photos"]');
+const photoPreview = form.parentElement.querySelector("#photo-preview");
+const photoPreviewImage = form.parentElement.querySelector("#photo-preview-image");
+const photoPreviewStatus = form.parentElement.querySelector("#photo-preview-status");
 const photos = [];
 let photoSeq = 0;
+let photoPreviewOpener = null;
 
 const setPhotoError = (message) => {
   if (photoFeedback) photoFeedback.textContent = message || "";
@@ -163,14 +202,34 @@ const renderPhotos = () => {
     li.className = "photo-item";
     li.dataset.photoKey = photo.key;
     if (photo.status === "error") li.classList.add("is-error");
-    if (photo.url) {
+    const preview = document.createElement("button");
+    preview.type = "button";
+    preview.className = "photo-thumb";
+    preview.dataset.photoPreview = photo.key;
+    preview.setAttribute("aria-label", `${photo.file.name} 크게 보기`);
+    const fallback = document.createElement("span");
+    fallback.className = "photo-fallback";
+    fallback.textContent = photo.previewStatus === "error" ? "미리보기 불가" : "불러오는 중…";
+    if (photo.url && photo.previewStatus !== "error") {
       const img = document.createElement("img");
       img.src = photo.url;
       img.alt = photo.file.name;
       img.loading = "lazy";
       img.decoding = "async";
-      li.append(img);
+      img.addEventListener("load", () => {
+        photo.previewStatus = "ready";
+        fallback.hidden = true;
+      }, { once: true });
+      img.addEventListener("error", () => {
+        photo.previewStatus = "error";
+        img.hidden = true;
+        fallback.textContent = "미리보기 불가";
+        fallback.hidden = false;
+      }, { once: true });
+      preview.append(img);
     }
+    preview.append(fallback);
+    li.append(preview);
     const meta = document.createElement("p");
     meta.className = "photo-meta";
     const name = document.createElement("span");
@@ -208,14 +267,13 @@ const uploadPhoto = async (photo) => {
   try {
     const response = await fetch("/api/photos", {
       method: "POST",
-      headers: { "content-type": photo.file.type || "application/octet-stream" },
+      headers: { "content-type": photoContentType(photo.file) },
       body: photo.file,
     });
     const body = await response.json().catch(() => null);
     if (!response.ok || !body?.photoId) throw new Error("upload_failed");
     photo.status = "done";
     photo.photoId = body.photoId;
-    setPhotoError("");
   } catch {
     photo.status = "error";
     photo.error = "사진 업로드에 실패했습니다.";
@@ -224,39 +282,58 @@ const uploadPhoto = async (photo) => {
 };
 
 const addPhotos = (files) => {
-  const accepted = [];
-  for (const file of files) {
-    if (photos.length + accepted.length >= PHOTO_MAX_COUNT) {
-      setPhotoError(`사진은 최대 ${PHOTO_MAX_COUNT}장까지 올릴 수 있습니다.`);
-      break;
-    }
-    const isImage = PHOTO_ACCEPT.test(file.type) || /\.(heic|heif)$/i.test(file.name);
-    if (!isImage) {
-      setPhotoError("이미지 파일만 올릴 수 있습니다.");
-      continue;
-    }
-    if (file.size > PHOTO_MAX_BYTES) {
-      setPhotoError("사진 한 장은 10MB 이하로 올려주세요.");
-      continue;
-    }
+  const selection = validatePhotoSelection(photos, files);
+  setPhotoError(selection.errors.join(" "));
+  const accepted = selection.accepted.map((file) => {
     const photo = {
       key: `p${++photoSeq}`,
       file,
       url: URL.createObjectURL(file),
       status: "uploading",
+      previewStatus: "loading",
       photoId: null,
     };
     photos.push(photo);
-    accepted.push(photo);
-  }
+    return photo;
+  });
   renderPhotos();
   accepted.forEach(uploadPhoto);
+};
+
+const closePhotoPreview = ({ restoreFocus = true } = {}) => {
+  if (!photoPreview) return;
+  photoPreview.hidden = true;
+  photoPreviewImage.removeAttribute("src");
+  photoPreviewImage.hidden = true;
+  photoPreviewStatus.textContent = "";
+  if (restoreFocus) photoPreviewOpener?.focus?.();
+  photoPreviewOpener = null;
+};
+
+const openPhotoPreview = (photo) => {
+  if (!photoPreview || !photo?.url) return;
+  photoPreviewOpener = document.activeElement;
+  photoPreview.hidden = false;
+  photoPreviewImage.hidden = true;
+  photoPreviewStatus.textContent = "불러오는 중…";
+  photoPreviewImage.alt = photo.file.name;
+  photoPreviewImage.onload = () => {
+    photoPreviewImage.hidden = false;
+    photoPreviewStatus.textContent = "";
+  };
+  photoPreviewImage.onerror = () => {
+    photoPreviewImage.hidden = true;
+    photoPreviewStatus.textContent = "이 기기에서 미리보기를 표시할 수 없습니다. 사진은 삭제하거나 업로드를 재시도할 수 있어요.";
+  };
+  photoPreviewImage.src = photo.url;
+  photoPreview.querySelector("[data-action='close-photo-preview']")?.focus();
 };
 
 const removePhoto = (key) => {
   const index = photos.findIndex((p) => p.key === key);
   if (index < 0) return;
   const [photo] = photos.splice(index, 1);
+  closePhotoPreview({ restoreFocus: false });
   if (photo.url) URL.revokeObjectURL(photo.url);
   if (photo.photoId) {
     fetch(`/api/photos/${photo.photoId}`, { method: "DELETE" }).catch(() => {});
@@ -383,6 +460,7 @@ const advanceStep = () => {
   current += 1;
   saveDraft();
   render({ focusStep: true });
+  if (current === 3) requestEstimatePreview();
   transitionLocked = false;
 };
 
@@ -504,7 +582,7 @@ const clearFieldError = (field) => {
   field.classList.remove("input-shake");
   const errorFor = field.name || field.dataset.errorFor;
   if (!errorFor) return;
-  const feedback = form.querySelector(`[data-error-for="${errorFor}"]`);
+  const feedback = form.querySelector(`.field-feedback[data-error-for="${errorFor}"]`);
   if (feedback) feedback.textContent = "";
 };
 const clearFieldErrors = () => fieldsForCurrentStep().forEach(clearFieldError);
@@ -520,6 +598,7 @@ const validationMessageFor = (field) => {
     return `${field.name === "origin" ? "출발지" : "도착지"} 주소를 검색해 선택해주세요.`;
   }
   if (field.name === "moveDate" || field.dataset.errorFor === "moveDate") {
+    if (field.dataset.validationMessage) return field.dataset.validationMessage;
     if (dateInput.validity.rangeUnderflow) return "과거 날짜는 이사 예정일로 선택할 수 없어요.";
     if (dateInput.validity.rangeOverflow) return "이사 예정일은 오늘부터 1년 후까지 선택할 수 있어요.";
     return fieldErrorMessages.moveDate || "이사 예정일을 선택해주세요.";
@@ -536,7 +615,7 @@ const setFieldError = (field, message) => {
   void field.offsetWidth;
   field.classList.add("input-shake");
   const errorFor = field.name || field.dataset.errorFor;
-  const feedback = errorFor ? form.querySelector(`[data-error-for="${errorFor}"]`) : null;
+  const feedback = errorFor ? form.querySelector(`.field-feedback[data-error-for="${errorFor}"]`) : null;
   if (feedback && message) feedback.textContent = message;
 };
 const markFieldInvalid = (field) => setFieldError(field, validationMessageFor(field));
@@ -558,6 +637,10 @@ const syncDateFlexibility = () => {
   if (dateDisplay) {
     dateDisplay.disabled = dateUnknown.checked;
     dateDisplay.required = !dateUnknown.checked;
+    if (dateUnknown.checked) {
+      dateDisplay.setCustomValidity("");
+      delete dateDisplay.dataset.validationMessage;
+    }
   }
   // Preserve a previously selected date when toggling between known and unknown.
   updateDateDisplay();
@@ -579,17 +662,81 @@ const joinAddress = (base, detail) => [base, detail]
   .filter(Boolean)
   .join(" ");
 
-const buildEstimatePayload = () => ({
+const buildEstimateConditions = () => ({
   moveType: MOVE_TYPE_MAP[form.elements.moveType.value] || "",
   moveSize: MOVE_SIZE_MAP[form.elements.moveSize.value] || "",
   originLabel: joinAddress(form.elements.origin.value, form.elements.originDetail.value),
   destinationLabel: joinAddress(form.elements.destination.value, form.elements.destinationDetail.value),
   moveDate: dateUnknown.checked ? null : (dateInput.value || null),
+});
+
+const buildEstimatePayload = () => ({
+  ...buildEstimateConditions(),
   name: String(form.elements.name.value || "").trim(),
   phone: String(form.elements.phone.value || "").replace(/\D/g, ""),
   consentVersion: CONSENT_VERSION,
   photoIds: uploadedPhotoIds(),
 });
+
+const formatWon = (number) => `${new Intl.NumberFormat("ko-KR").format(number)}원`;
+
+const hideEstimateException = () => {
+  estimateExceptionKind = "";
+  if (estimateException) estimateException.hidden = true;
+};
+
+const showEstimateException = (kind, { retryMode = "preview" } = {}) => {
+  const detail = ESTIMATE_EXCEPTION_STATES[kind];
+  if (!detail || !estimateException) return;
+  estimateExceptionKind = kind;
+  estimateRetryMode = retryMode;
+  estimateException.querySelector("#estimate-exception-title").textContent = detail.title;
+  estimateException.querySelector("#estimate-exception-cause").textContent = detail.cause;
+  estimateException.querySelector("#estimate-exception-action").textContent = detail.action;
+  estimateException.querySelector("[data-action='retry-preview']").textContent = detail.retryLabel;
+  estimateException.hidden = false;
+};
+
+const showEstimatePreview = (price) => {
+  if (!estimatePreview || !price) return;
+  estimatePreview.querySelector("#estimate-preview-price").textContent = `${formatWon(price.min)} ~ ${formatWon(price.max)}`;
+  estimatePreview.querySelector("#estimate-preview-disclaimer").textContent = price.disclaimer
+    || "데모용 모의 금액이며 실제 견적이 아닙니다.";
+  estimatePreview.hidden = false;
+};
+
+const requestEstimatePreview = async () => {
+  const conditions = buildEstimateConditions();
+  if (!conditions.originLabel || !conditions.destinationLabel) {
+    showEstimateException("missing-address");
+    return;
+  }
+  setStatus("현재 조건의 모의 금액을 계산하고 있습니다…");
+  try {
+    const response = await fetch("/api/estimates/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(conditions),
+    });
+    const body = await response.json().catch(() => null);
+    if (current !== 3) return;
+    if (response.ok && body?.price) {
+      showEstimatePreview(body.price);
+      if (dateUnknown.checked) showEstimateException("date-unset");
+      else hideEstimateException();
+      setStatus("연락처를 입력하기 전에 데모용 모의 금액을 확인할 수 있습니다.");
+      return;
+    }
+    estimatePreview.hidden = true;
+    if (body?.error?.code === "unserviceable") showEstimateException("unsupported-area");
+    else if (body?.error?.fields?.originId || body?.error?.fields?.destinationId) showEstimateException("missing-address");
+    else showEstimateException("network-failure");
+  } catch {
+    if (current !== 3) return;
+    estimatePreview.hidden = true;
+    showEstimateException("network-failure");
+  }
+};
 
 const hashEstimatePayload = (payload) => {
   const json = JSON.stringify(payload, Object.keys(payload).sort());
@@ -679,12 +826,15 @@ const submitEstimate = async () => {
       applyServerFieldErrors(body.error.fields);
       return;
     }
-    const message = body?.error?.code === "unserviceable"
-      ? "아직 서비스하지 않는 지역입니다. 입력한 조건은 유지되니 상담 채널로 문의해주세요."
+    const unsupported = body?.error?.code === "unserviceable";
+    showEstimateException(unsupported ? "unsupported-area" : "network-failure", { retryMode: "submit" });
+    const message = unsupported
+      ? "아직 서비스하지 않는 지역입니다. 주소를 수정한 뒤 다시 시도해주세요."
       : "접수에 실패했습니다. 입력 내용은 그대로 유지되니 다시 시도해주세요.";
     error.textContent = message;
     setStatus(message, "error");
   } catch {
+    showEstimateException("network-failure", { retryMode: "submit" });
     const message = "네트워크 오류로 접수하지 못했습니다. 입력 내용은 그대로 유지되니 다시 시도해주세요.";
     error.textContent = message;
     setStatus(message, "error");
@@ -871,6 +1021,8 @@ const render = ({ focusStep = false } = {}) => {
 
   error.textContent = "";
   summaryFallback.hidden = true;
+  if (current !== 3) estimatePreview.hidden = true;
+  if (current === 4) hideEstimateException();
   syncDateFlexibility();
   syncChoiceButtons();
   clearFieldErrors();
@@ -920,7 +1072,7 @@ const render = ({ focusStep = false } = {}) => {
       nextStepsList.hidden = !stepItems.length;
     }
     conditionSummary.value = buildConditionSummary();
-    setStatus("현재 입력 조건을 확인했습니다. 견적 신청이 정상 접수되었습니다.", "success");
+    setStatus("현재 입력 조건을 확인했습니다. 데모 견적 신청이 접수되었습니다.", "success");
   } else {
     setStatus("");
   }
@@ -945,7 +1097,7 @@ const validateCurrentStep = () => {
     if (!form.elements.destination.value.trim()) fail(form.elements.destination, "도착지 주소를 검색해 선택해주세요.");
     else if (!syncDistinctAddressValidity()) fail(form.elements.destination, SAME_ADDRESS_MESSAGE);
   } else if (current === 2) {
-    if (!dateUnknown.checked && (!dateInput.value || !dateInput.checkValidity())) fail(dateInput, validationMessageFor(dateInput), dateDisplay);
+    if (!dateUnknown.checked && (!commitDateDisplay() || !dateInput.value || !dateInput.checkValidity())) fail(dateInput, validationMessageFor(dateDisplay), dateDisplay);
   } else if (current === 3) {
     [form.elements.name, form.elements.phone, form.elements.consent].forEach((field) => {
       if (field && !field.checkValidity()) fail(field, fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.");
@@ -959,6 +1111,9 @@ const validateCurrentStep = () => {
 };
 
 const reportStepProblems = (problems) => {
+  if (current === 1 && problems.some(({ field }) => field?.name === "origin" || field?.name === "destination")) {
+    showEstimateException("missing-address");
+  }
   problems.forEach(({ field, message }) => {
     if (field) setFieldError(field, message);
   });
@@ -1069,24 +1224,25 @@ const openPostcode = async (targetName) => {
     return;
   }
 
-  activeAddressTarget = targetName;
   postcodeContainer.replaceChildren();
   lockScroll();
   postcodeDialog.showModal();
   new window.kakao.Postcode({
     oncomplete(data) {
+      const completedTarget = targetName;
       target.value = selectedAddress(data);
       target.dispatchEvent(new Event("input", { bubbles: true }));
+      clearFieldError(target);
       postcodeDialog.close();
-      setTimeout(() => {
-        const detailInput = form.elements[`${activeAddressTarget}Detail`];
+      queueMicrotask(() => {
+        const detailInput = form.elements[`${completedTarget}Detail`];
         if (detailInput) {
           detailInput.focus({ preventScroll: true });
           detailInput.scrollIntoView({ block: "nearest", behavior: "instant" });
         }
       }, 0);
       if (!syncDistinctAddressValidity()) {
-        setFieldError(form.elements[activeAddressTarget], SAME_ADDRESS_MESSAGE);
+        setFieldError(form.elements[completedTarget], SAME_ADDRESS_MESSAGE);
         setStatus(SAME_ADDRESS_MESSAGE, "error");
       } else setStatus("주소를 선택했습니다. 필요한 상세주소를 이어서 입력해주세요.", "success");
     },
@@ -1107,6 +1263,10 @@ form.addEventListener("keydown", (event) => {
   }
 });
 form.addEventListener("input", (event) => {
+  if (event.target === dateDisplay) {
+    saveDraft();
+    return;
+  }
   clearFieldError(event.target);
   if (event.target.name === "origin" || event.target.name === "destination") syncDistinctAddressValidity();
   updateDateDisplay();
@@ -1158,7 +1318,7 @@ form.addEventListener("click", async (event) => {
     return;
   }
 
-  const photoButton = event.target.closest("[data-photo-add],[data-photo-remove],[data-photo-retry]");
+  const photoButton = event.target.closest("[data-photo-add],[data-photo-remove],[data-photo-retry],[data-photo-preview]");
   if (photoButton && form.contains(photoButton)) {
     if (photoButton.dataset.photoAdd !== undefined) {
       photoInput?.click();
@@ -1167,6 +1327,9 @@ form.addEventListener("click", async (event) => {
     } else if (photoButton.dataset.photoRetry) {
       const photo = photos.find((p) => p.key === photoButton.dataset.photoRetry);
       if (photo) uploadPhoto(photo);
+    } else if (photoButton.dataset.photoPreview) {
+      const photo = photos.find((p) => p.key === photoButton.dataset.photoPreview);
+      if (photo) openPhotoPreview(photo);
     }
     return;
   }
@@ -1189,6 +1352,22 @@ form.addEventListener("click", async (event) => {
 
   if (action === "share-summary") {
     shareConditionSummary();
+    return;
+  }
+
+  if (action === "edit-exception") {
+    const targetStep = ESTIMATE_EXCEPTION_STATES[estimateExceptionKind]?.targetStep;
+    if (Number.isInteger(targetStep)) {
+      current = targetStep;
+      reviewing = false;
+      render({ focusStep: true });
+    }
+    return;
+  }
+
+  if (action === "retry-preview") {
+    if (estimateRetryMode === "submit") await submitEstimate();
+    else await requestEstimatePreview();
     return;
   }
 
@@ -1254,6 +1433,14 @@ postcodeDialog.addEventListener("click", (event) => {
   if (event.target.dataset.action === "close-postcode" || event.target === postcodeDialog) {
     postcodeDialog.close();
   }
+});
+
+photoPreview?.addEventListener("click", (event) => {
+  if (event.target.dataset.action === "close-photo-preview" || event.target === photoPreview) closePhotoPreview();
+});
+
+photoPreview?.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closePhotoPreview();
 });
 
 postcodeDialog.addEventListener("close", () => {

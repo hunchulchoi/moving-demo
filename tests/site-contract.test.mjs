@@ -182,6 +182,50 @@ test("estimate flow exposes recoverable error and completion states", async () =
   assert.match(app, /현재 입력 조건을 확인했습니다/);
 });
 
+test("estimate preview and four exception paths remain inside the chat flow", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+
+  assert.match(html, /id="estimate-preview"/);
+  assert.match(html, /id="estimate-exception"/);
+  assert.match(html, /data-action="retry-preview"/);
+  assert.match(app, /fetch\("\/api\/estimates\/preview"/);
+  assert.match(app, /showEstimateException\("date-unset"/);
+  assert.match(app, /showEstimateException\("missing-address"/);
+  assert.match(app, /showEstimateException\("unsupported-area"/);
+  assert.match(app, /showEstimateException\("network-failure"/);
+  assert.match(css, /\.estimate-state/);
+  assert.match(css, /background: #fff;/);
+});
+
+test("photo upload exposes policy, thumbnail fallback, enlarged preview, delete, and retry", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(html, /선택 · JPG·PNG·WebP·HEIC · 장당 10MB · 총 30MB · 최대 10장/);
+  assert.match(html, /id="photo-preview"/);
+  assert.match(app, /validatePhotoSelection\(photos, files\)/);
+  assert.match(app, /dataset\.photoPreview/);
+  assert.match(app, /dataset\.photoRetry/);
+  assert.match(app, /dataset\.photoRemove/);
+  assert.match(app, /previewStatus: "loading"/);
+  assert.match(app, /photo\.previewStatus = "error"/);
+  assert.match(app, /URL\.revokeObjectURL/);
+});
+
+test("postcode selection applies once and focuses detail while date allows direct entry", async () => {
+  const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
+
+  assert.match(app, /const completedTarget = targetName/);
+  assert.match(app, /completedTarget}Detail/);
+  assert.match(app, /clearFieldError\(target\)/);
+  assert.match(html, /id="move-date-display"[^>]*inputmode="numeric"/);
+  assert.doesNotMatch(html, /id="move-date-display"[^>]*readonly/);
+  assert.match(app, /parseMoveDate\(dateDisplay\.value/);
+});
+
 test("estimate step transitions move keyboard focus to the new step", async () => {
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
 
@@ -288,9 +332,11 @@ test("production build exposes only the real public URL to search crawlers", asy
 
 test("production build versions stylesheet and script URLs to avoid stale CDN assets", async () => {
   const output = await readFile(new URL("../dist/index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
 
   assert.match(output, /href="styles\.css\?v=[a-f0-9]{12}"/);
   assert.match(output, /src="app\.js\?v=[a-f0-9]{12}"/);
+  assert.match(app, /\.\/estimate-policy\.mjs\?v=[a-f0-9]{12}/);
   assert.doesNotMatch(output, /__ASSET_VERSION__/);
   assert.doesNotMatch(output, /__APP_VERSION__/);
 });

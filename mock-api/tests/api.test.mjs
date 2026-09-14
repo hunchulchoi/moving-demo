@@ -379,3 +379,90 @@ test("POST /api/estimates replays identical submissions and rejects key reuse wi
     assert.equal(body.error.code, "idempotency_conflict");
   });
 });
+
+test("POST /api/photos accepts documented formats and rejects unsupported media immediately", async () => {
+  await withServer(async (base) => {
+    const accepted = await fetch(`${base}/api/photos`, {
+      method: "POST",
+      headers: { "content-type": "image/webp" },
+      body: Buffer.from("demo-image"),
+    });
+    assert.equal(accepted.status, 201);
+
+    const unsupported = await fetch(`${base}/api/photos`, {
+      method: "POST",
+      headers: { "content-type": "image/svg+xml" },
+      body: Buffer.from("<svg/>") ,
+    });
+    assert.equal(unsupported.status, 415);
+    assert.equal((await json(unsupported)).error.code, "unsupported_media_type");
+
+    const oversized = await fetch(`${base}/api/photos`, {
+      method: "POST",
+      headers: { "content-type": "image/jpeg" },
+      body: Buffer.alloc(10 * 1024 * 1024 + 1, 1),
+    });
+    assert.equal(oversized.status, 413);
+    assert.equal((await json(oversized)).error.code, "payload_too_large");
+  });
+});
+
+test("POST /api/estimates/preview recognizes an unsupported exact address label", async () => {
+  await withServer(async (base) => {
+    const response = await fetch(`${base}/api/estimates/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        moveType: "studio",
+        moveSize: "s",
+        originLabel: "부산 해운대구 해운대해변로 264",
+        destinationLabel: "서울 마포구 월드컵북로 1",
+        moveDate: null,
+      }),
+    });
+    assert.equal(response.status, 422);
+    assert.equal((await json(response)).error.code, "unserviceable");
+  });
+});
+
+test("POST /api/estimates enforces photo count and total-size policy", async () => {
+  await withServer(async (base) => {
+    const upload = async (size) => {
+      const response = await fetch(`${base}/api/photos`, {
+        method: "POST",
+        headers: { "content-type": "image/jpeg" },
+        body: Buffer.alloc(size, 1),
+      });
+      assert.equal(response.status, 201);
+      return (await json(response)).photoId;
+    };
+    const payload = {
+      moveType: "studio",
+      moveSize: "s",
+      originId: "addr_seoul_gangnam_1",
+      destinationId: "addr_seoul_mapo_1",
+      moveDate: moveDateBounds.min,
+      name: "사진정책",
+      phone: "01012345678",
+      consentVersion: "privacy-2026-09-11",
+    };
+
+    const tooMany = await Promise.all(Array.from({ length: 11 }, () => upload(1)));
+    const countResponse = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...payload, photoIds: tooMany, idempotencyKey: "photo-count" }),
+    });
+    assert.equal(countResponse.status, 422);
+    assert.match((await json(countResponse)).error.fields.photoIds, /10장/);
+
+    const tooLargeTogether = await Promise.all(Array.from({ length: 4 }, () => upload(8 * 1024 * 1024)));
+    const totalResponse = await fetch(`${base}/api/estimates`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...payload, photoIds: tooLargeTogether, idempotencyKey: "photo-total" }),
+    });
+    assert.equal(totalResponse.status, 422);
+    assert.match((await json(totalResponse)).error.fields.photoIds, /30MB/);
+  });
+});

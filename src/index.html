@@ -156,6 +156,24 @@
           </div>
           <div class="estimate-modal-body">
           <div id="chat-thread" class="chat-thread" aria-live="polite"></div>
+          <section id="estimate-preview" class="estimate-state chat-row-bot" aria-live="polite" hidden>
+            <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
+            <div class="estimate-state-card">
+              <p class="estimate-state-kicker">연락처 입력 전 확인</p>
+              <h3>현재 조건의 모의 견적 금액</h3>
+              <strong id="estimate-preview-price"></strong>
+              <p id="estimate-preview-disclaimer">데모용 모의 금액이며 실제 견적이 아닙니다.</p>
+            </div>
+          </section>
+          <section id="estimate-exception" class="estimate-state estimate-exception chat-row-bot" aria-live="assertive" tabindex="-1" hidden>
+            <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
+            <div class="estimate-state-card">
+              <h3 id="estimate-exception-title"></h3>
+              <p><strong>원인</strong> <span id="estimate-exception-cause"></span></p>
+              <p><strong>할 수 있는 일</strong> <span id="estimate-exception-action"></span></p>
+              <div class="estimate-state-actions"><button type="button" data-action="edit-exception">입력 수정</button><button type="button" data-action="retry-preview">다시 시도</button></div>
+            </div>
+          </section>
           <fieldset data-step="1">
             <legend>어떤 이사를 준비하시나요?</legend>
             <div class="chat-layout">
@@ -212,8 +230,8 @@
                 <div class="date-input-wrap" data-follow="moveDate" hidden>
                   <label for="move-date-display">이사 예정일</label>
                   <div class="date-picker-box" id="date-picker-box">
-                    <input type="text" id="move-date-display" class="date-display-input" placeholder="이사 날짜를 선택하세요" readonly required aria-describedby="move-date-error" data-error-for="moveDate">
-                    <button type="button" class="date-picker-btn" id="date-picker-btn" aria-label="달력에서 날짜 선택" tabindex="-1">
+                    <input type="text" id="move-date-display" class="date-display-input" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" maxlength="14" required aria-describedby="move-date-error" data-error-for="moveDate">
+                    <button type="button" class="date-picker-btn" id="date-picker-btn" aria-label="달력에서 날짜 선택">
                       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     </button>
                     <input id="move-date-input" name="moveDate" type="date" required class="native-date-hidden" tabindex="-1" aria-hidden="true">
@@ -233,10 +251,10 @@
                 <p class="bot-bubble">상담을 위해 이름과 연락처만 남겨주세요.</p>
                 <div id="contact-fields" class="chat-body">
                 <div class="photo-upload">
-                  <p class="photo-title">옮기실 물건들의 사진을 올려주세요. <span>(선택)</span></p>
+                  <p class="photo-title">옮기실 물건들의 사진을 올려주세요. <span>(선택 · JPG·PNG·WebP·HEIC · 장당 10MB · 총 30MB · 최대 10장)</span></p>
                   <p class="photo-hint">물건 하나하나를 찍지 않아도 괜찮아요. 조금 떨어져서 공간 전체와 짐이 보이도록 편하게 찍어주세요.</p>
                   <p class="photo-hint photo-example">예: 방 3개(각 방), 거실, 세탁실, 부엌, 팬트리 — 해당하는 공간만 찍으면 됩니다.</p>
-                  <input type="file" id="move-photos" accept="image/*,.heic,.heif" multiple hidden>
+                  <input type="file" id="move-photos" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple hidden>
                   <button type="button" class="photo-add" data-photo-add>사진 추가</button>
                   <ul class="photo-list" id="photo-list" aria-live="polite"></ul>
                   <p class="field-feedback" id="photo-error" data-error-for="photos" aria-live="polite"></p>
@@ -259,17 +277,17 @@
             <div class="chat-layout">
               <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
               <div class="chat-body">
-                <p class="bot-bubble">견적 신청이 접수되었습니다! 아래 접수 내용과 다음 안내를 확인해주세요.</p>
+                <p class="bot-bubble">데모 견적 신청이 접수되었습니다. 아래 데모 접수 내용과 다음 안내를 확인해주세요.</p>
                 <div class="receipt-banner" id="receipt-banner">
                   <div class="receipt-header">
                     <span class="receipt-label">접수 번호</span>
                     <strong class="receipt-number" id="receipt-number"></strong>
                   </div>
-                  <span class="receipt-badge">접수 완료</span>
+                  <span class="receipt-badge">데모 접수 완료</span>
                 </div>
                 <ul class="next-steps" id="next-steps" hidden></ul>
                 <div class="summary-card" id="summary-card"><ul class="summary-list" id="summary-list"></ul></div>
-                <p class="receipt-note">입력하신 이사 조건이 정상 등록되었으며, 브라우저에 임시저장된 내역은 안전하게 정리되었습니다.</p>
+                <p class="receipt-note">입력하신 조건은 데모 API에 접수되었으며, 브라우저에 임시저장된 내역은 정리되었습니다. 실제 상담 신청이나 연락은 발생하지 않습니다.</p>
                 <div class="summary-actions">
                   <button type="button" class="btn-subtle" data-action="copy-summary">상담용 조건 복사</button>
                   <button type="button" class="btn-subtle" data-action="share-summary">조건 공유</button>
@@ -285,6 +303,12 @@
             <div class="form-actions"><button type="button" data-action="back" hidden>이전</button><button type="button" data-action="next">다음</button></div>
           </div>
         </form>
+        <div id="photo-preview" class="photo-preview" role="dialog" aria-modal="true" aria-labelledby="photo-preview-title" hidden>
+          <div class="photo-preview-panel">
+            <div class="photo-preview-head"><h3 id="photo-preview-title">사진 미리보기</h3><button type="button" data-action="close-photo-preview" aria-label="사진 미리보기 닫기">닫기</button></div>
+            <div class="photo-preview-stage"><p id="photo-preview-status" role="status">불러오는 중…</p><img id="photo-preview-image" alt="" hidden></div>
+          </div>
+        </div>
         <dialog id="postcode-dialog" aria-labelledby="postcode-title">
           <div class="postcode-dialog-header"><h3 id="postcode-title">주소 검색</h3><button type="button" data-action="close-postcode" aria-label="주소 검색 닫기">닫기</button></div>
           <div id="postcode-container" aria-live="polite"></div>

@@ -29,7 +29,22 @@ function sendError(res, status, code, message, fields) {
 }
 
 const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-const PHOTO_TYPES = /^image\//;
+const PHOTO_MAX_TOTAL_BYTES = 30 * 1024 * 1024;
+const PHOTO_MAX_COUNT = 10;
+const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
+
+function validatePhotoIds(value, store) {
+  if (value === undefined) return { photoIds: [] };
+  if (!Array.isArray(value)) return { fields: { photoIds: "사진 목록 형식이 올바르지 않습니다." } };
+  const photoIds = value.filter((id) => typeof id === "string");
+  if (photoIds.length !== value.length) return { fields: { photoIds: "사진 ID 형식이 올바르지 않습니다." } };
+  if (photoIds.length > PHOTO_MAX_COUNT) return { fields: { photoIds: "사진은 최대 10장까지 올릴 수 있습니다." } };
+  const records = photoIds.map((id) => store.getPhoto(id));
+  if (records.some((record) => !record)) return { fields: { photoIds: "업로드되지 않은 사진이 포함되어 있습니다." } };
+  const totalBytes = records.reduce((sum, record) => sum + record.size, 0);
+  if (totalBytes > PHOTO_MAX_TOTAL_BYTES) return { fields: { photoIds: "사진 전체 용량은 30MB 이하로 올려주세요." } };
+  return { photoIds };
+}
 
 async function readRaw(req, limit) {
   const chunks = [];
@@ -77,6 +92,8 @@ function resolveAddress(id, label) {
   }
   if (typeof label === "string" && label.trim()) {
     const clean = label.trim().slice(0, 200);
+    const known = addresses.find((address) => address.label === clean);
+    if (known && !known.serviceable) return known;
     return { id: `label:${clean}`, label: clean, regionCode: null, serviceable: true };
   }
   return null;
@@ -149,10 +166,7 @@ export function createServer({ store = createStore() } = {}) {
 
       if (req.method === "POST" && url.pathname === "/api/photos") {
         const contentType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
-        const isImage = PHOTO_TYPES.test(contentType)
-          || contentType === "application/octet-stream"
-          || contentType === "image/heic"
-          || contentType === "image/heif";
+        const isImage = PHOTO_TYPES.has(contentType);
         if (!isImage) {
           sendError(res, 415, "unsupported_media_type", "이미지 파일만 업로드할 수 있습니다.");
           return;
@@ -204,6 +218,12 @@ export function createServer({ store = createStore() } = {}) {
           return;
         }
 
+        const photoCheck = validatePhotoIds(body.photoIds, store);
+        if (photoCheck.fields) {
+          sendError(res, 422, "validation_error", "사진 업로드 정책을 확인하세요.", photoCheck.fields);
+          return;
+        }
+
         const fingerprint = JSON.stringify(body, Object.keys(body).sort());
         const existing = store.getByIdempotencyKey(body.idempotencyKey);
         if (existing) {
@@ -228,8 +248,9 @@ export function createServer({ store = createStore() } = {}) {
           status: "received",
           price: priced.price,
           nextSteps: [
-            "상담 연락은 데모 안내입니다",
-            "조건 수정은 새 접수로 진행합니다",
+            "연락 예정 시점: 데모에서는 실제 상담 연락이 발송되지 않습니다",
+            "실제 운영 연락 시점은 운영 정책 확정 후 안내합니다",
+            "조건 수정은 처음부터 새로 확인할 수 있습니다",
           ],
           summary: {
             moveType: body.moveType,
@@ -248,10 +269,7 @@ export function createServer({ store = createStore() } = {}) {
             purpose: "이사 견적 및 상담 안내",
           },
         };
-        const photoIds = Array.isArray(body.photoIds)
-          ? body.photoIds.filter((id) => typeof id === "string").slice(0, 50)
-          : [];
-        record._photoIds = store.linkPhotos(photoIds, record.estimateId);
+        record._photoIds = store.linkPhotos(photoCheck.photoIds, record.estimateId);
         record.summary.photoCount = record._photoIds.length;
         store.save(body.idempotencyKey, record, fingerprint);
         send(res, 201, publicEstimate(record));

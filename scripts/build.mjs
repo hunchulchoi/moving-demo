@@ -29,7 +29,11 @@ await mkdir(output, { recursive: true });
 const styles = await readFile(new URL("styles.css", source), "utf8");
 const stylesheetVersion = createHash("sha256").update(compact(styles)).digest("hex").slice(0, 12);
 const app = await readFile(new URL("app.js", source), "utf8");
-const productionApp = app.replace(/window\.MovingEstimate\s*=\s*\{[\s\S]*?\};/, "");
+const estimatePolicy = await readFile(new URL("estimate-policy.mjs", source), "utf8");
+const estimatePolicyVersion = createHash("sha256").update(compact(estimatePolicy)).digest("hex").slice(0, 12);
+const productionApp = app
+  .replace(/window\.MovingEstimate\s*=\s*\{[\s\S]*?\};/, "")
+  .replace("./estimate-policy.mjs", `./estimate-policy.mjs?v=${estimatePolicyVersion}`);
 const appVersion = createHash("sha256").update(compact(productionApp)).digest("hex").slice(0, 12);
 
 for await (const file of walk(source)) {
