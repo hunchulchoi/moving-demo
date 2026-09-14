@@ -1524,9 +1524,7 @@ dialog.estimate-modal { background: #ede7f6; }
 .choice-row button > span { display: block; flex-basis: 100%; margin-left: 1.35em; color: #5f6370; font-size: .82rem; font-weight: 500; line-height: 1.4; }
 .choice-row button[aria-pressed="true"] { background: #f26a4f; border: 1px solid #f26a4f; color: #fff9f2; padding: 10px 12px; }
 .choice-row button[aria-pressed="true"] > span { color: #fff9f2; }
-.chat-follow { grid-template-columns: 40px minmax(0, 1fr); }
-.chat-follow > .chat-mascot { display: block; }
-.chat-follow > .choice-row { grid-column: 1; }
+.chat-follow { margin-top: 12px; }
 .field-feedback:empty { display: none; }
 .estimate-review { padding: 14px; border: 1px solid #d6dce4; border-radius: 12px; background: #fff; }
 .estimate-review h3 { margin: 0; font-size: 1rem; }
