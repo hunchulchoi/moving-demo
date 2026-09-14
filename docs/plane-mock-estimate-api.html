@@ -85,12 +85,13 @@ mock-api (Node http, 메모리/fixture)
 
 <h3>5.2 POST /api/estimates/check</h3>
 <p>연락처 없이 입력 조건과 서비스 가능 여부만 확인한다. 금액은 계산하거나 반환하지 않는다.</p>
+<p>출발지와 도착지는 각각 주소 검색 결과의 <code>*Id</code> 또는 사용자가 입력한 <code>*Label</code> 중 하나를 보낸다.</p>
 <p><strong>요청</strong></p>
 <pre><code>{
   "moveType": "studio | household | storage | office",
   "moveSize": "xs | s | m | l",
-  "originId": "addr_...",
-  "destinationId": "addr_...",
+  "originLabel": "서울특별시 강남구 테헤란로 123 101호",
+  "destinationLabel": "서울특별시 마포구 월드컵북로 456 202호",
   "moveDate": "YYYY-MM-DD | null"
 }
 </code></pre>
@@ -106,8 +107,8 @@ mock-api (Node http, 메모리/fixture)
 <pre><code>{
   "moveType": "studio",
   "moveSize": "s",
-  "originId": "addr_seoul_gangnam_1",
-  "destinationId": "addr_seoul_mapo_1",
+  "originLabel": "서울특별시 강남구 테헤란로 123 101호",
+  "destinationLabel": "서울특별시 마포구 월드컵북로 456 202호",
   "moveDate": "2026-10-01",
   "name": "홍길동",
   "phone": "01012345678",
