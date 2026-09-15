@@ -173,6 +173,6 @@ createServer((req, res) => {
     res.writeHead(200, { "content-type": type });
     res.end(data);
   });
-}).listen(port, () => {
+}).listen(port, "127.0.0.1", () => {
   console.log(`local dev: http://127.0.0.1:${port}  (/api → 127.0.0.1:${apiPort}, live reload on)`);
 });
