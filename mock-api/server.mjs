@@ -298,8 +298,9 @@ export function createServer({ store = createStore() } = {}) {
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
   const port = Number(process.env.PORT || 8787);
+  const host = process.env.HOST || "127.0.0.1";
   const server = createServer();
-  server.listen(port, "127.0.0.1", () => {
-    console.log(`mock estimate API listening on http://127.0.0.1:${port}`);
+  server.listen(port, host, () => {
+    console.log(`mock estimate API listening on http://${host}:${port}`);
   });
 }

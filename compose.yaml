@@ -23,6 +23,8 @@ services:
   mock-api:
     build: ./mock-api
     restart: "no"
+    environment:
+      HOST: 0.0.0.0
     labels:
       sablier.enable: "true"
       sablier.group: ongim
