@@ -32,6 +32,15 @@ test("deployment exposes the landing through ongim.devfor.link on Traefik", asyn
   assert.match(compose, /traefik\.http\.routers\.ongim\.tls:\s*"true"/);
 });
 
+test("production mock API is reachable from the nginx container network", async () => {
+  const compose = await readFile(new URL("../compose.yaml", import.meta.url), "utf8");
+  const server = await readFile(new URL("../mock-api/server.mjs", import.meta.url), "utf8");
+
+  assert.match(compose, /mock-api:[\s\S]*?environment:\s*\n\s*HOST:\s*0\.0\.0\.0/);
+  assert.match(server, /const host = process\.env\.HOST \|\| "127\.0\.0\.1"/);
+  assert.match(server, /server\.listen\(port, host/);
+});
+
 test("container build includes build-script inputs", async () => {
   const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
   const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
