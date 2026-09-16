@@ -1744,6 +1744,25 @@ dialog.estimate-modal { background: #ede7f6; }
   .estimate-shell .address-group label { gap: 4px; }
   .address-group label span { display: inline; }
   .form-actions button { padding: 0 18px; }
+  .estimate-modal-body input,
+  .estimate-modal-body select,
+  .estimate-modal-body textarea { scroll-margin-block: 12px; }
+  dialog.estimate-modal.is-keyboard-open .estimate-sticky { padding: 6px 12px; gap: 4px; }
+  dialog.estimate-modal.is-keyboard-open .estimate-stepper { display: none; }
+  dialog.estimate-modal.is-keyboard-open .estimate-progress-row {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  dialog.estimate-modal.is-keyboard-open .estimate-progress-row #estimate-progress { font-size: 0.82rem; }
+  dialog.estimate-modal.is-keyboard-open .estimate-modal-head h2 { font-size: 0.92rem; }
+  dialog.estimate-modal.is-keyboard-open .estimate-modal-head [data-action="close-estimate"],
+  dialog.estimate-modal.is-keyboard-open .estimate-tools summary { min-height: 36px; }
+  dialog.estimate-modal.is-keyboard-open .estimate-footer { padding: 6px 10px; gap: 4px; }
+  dialog.estimate-modal.is-keyboard-open .estimate-footer p { font-size: 0.8rem; }
+  dialog.estimate-modal.is-keyboard-open .form-actions button { min-height: 40px; }
 }
 
 /* Photo upload (estimate contact step) */

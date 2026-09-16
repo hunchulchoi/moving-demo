@@ -1172,11 +1172,27 @@ const syncEstimateHash = (open) => {
   history.replaceState(null, "", url);
 };
 
+const isTextInputField = (el) => el?.matches?.(
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="date"]):not([readonly]), select, textarea',
+);
+
+const revealActiveField = () => {
+  const field = document.activeElement;
+  if (estimateDialog?.open && estimateDialog.contains(field) && isTextInputField(field)) {
+    field.scrollIntoView({ block: "center", behavior: "instant" });
+  }
+};
+
+let baselineViewportHeight = 0;
 const syncEstimateViewport = () => {
   const viewport = window.visualViewport;
   if (!estimateDialog || !viewport || window.innerWidth > 700 || viewport.scale !== 1) return;
   estimateDialog.style.setProperty("--estimate-viewport-height", `${viewport.height}px`);
   estimateDialog.style.setProperty("--estimate-viewport-top", `${viewport.offsetTop}px`);
+  baselineViewportHeight = Math.max(baselineViewportHeight, viewport.height);
+  const keyboardOpen = viewport.height < baselineViewportHeight - 150;
+  estimateDialog.classList.toggle("is-keyboard-open", keyboardOpen);
+  if (keyboardOpen) revealActiveField();
 };
 window.visualViewport?.addEventListener("resize", syncEstimateViewport);
 window.visualViewport?.addEventListener("scroll", syncEstimateViewport);
@@ -1265,6 +1281,13 @@ const openPostcode = async (targetName) => {
   }).embed(postcodeContainer);
 };
 
+form.addEventListener("focusin", (event) => {
+  if (!estimateDialog?.open || !isTextInputField(event.target)) return;
+  const field = event.target;
+  window.setTimeout(() => {
+    if (document.activeElement === field) revealActiveField();
+  }, 350);
+});
 form.addEventListener("keydown", (event) => {
   if ((event.key === "Enter" || event.key === " ") && event.target.matches('.estimate-stepper [role="button"]')) {
     event.preventDefault();
