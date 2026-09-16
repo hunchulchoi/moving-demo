@@ -161,8 +161,13 @@ createServer((req, res) => {
 
   readFile(fp, (err, data) => {
     if (err) {
+      const stream = createReadStream(join(dist, "404.html"));
+      stream.on("error", () => {
+        if (!res.headersSent) res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+        res.end("404 Not Found");
+      });
       res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
-      return createReadStream(join(dist, "404.html")).pipe(res);
+      return stream.pipe(res);
     }
     const type = mime[extname(fp)] || "application/octet-stream";
     if (type.startsWith("text/html")) {
