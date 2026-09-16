@@ -185,7 +185,7 @@ test("estimate flow rejects identical locations and limits the move date to one 
   assert.match(html, /id="move-date-error"/);
   assert.match(app, /syncDistinctAddressValidity/);
   assert.match(app, /const isFieldInvalid = \(field\) =>/);
-  assert.match(app, /fieldsForCurrentStep\(\)\.find\(isFieldInvalid\)/);
+  assert.match(app, /fieldsForStep\(step\)\.find\(isFieldInvalid\)/);
   assert.match(app, /출발지와 도착지는 서로 다른 위치/);
   assert.match(app, /dateInput\.min = toLocalISODate\(today\)/);
   assert.match(app, /dateInput\.max = toLocalISODate\(addOneCalendarYear\(today\)\)/);

@@ -587,7 +587,8 @@ const openAlertDialog = async ({ title, description, confirmLabel = "확인", ca
   return result.isConfirmed;
 };
 
-const fieldsForCurrentStep = () => [...steps[current].querySelectorAll("[required]")];
+const fieldsForStep = (step) => [...steps[step].querySelectorAll("[required]")];
+const fieldsForCurrentStep = () => fieldsForStep(current);
 const setStatus = (message, variant) => {
   status.textContent = message;
   if (message && variant) toast(message, variant);
@@ -905,6 +906,8 @@ const restoreDraft = (draft) => {
   });
   const savedStep = Number(draft.currentStep);
   if (Number.isInteger(savedStep)) current = Math.max(0, Math.min(3, savedStep));
+  const blocking = firstInvalidStepBefore(current + 1);
+  if (blocking) current = blocking.step;
   datePromptAnswered = dateUnknown.checked || Boolean(dateInput.value);
 };
 
@@ -1095,28 +1098,51 @@ const render = ({ focusStep = false } = {}) => {
   }
 };
 
-const validateCurrentStep = () => {
+const problemsForStep = (step, { commit = false } = {}) => {
   const problems = [];
   const fail = (field, message, focusEl) => problems.push({ field, message, focusEl: focusEl || field });
-  if (current === 0) {
+  if (step === 0) {
     if (!form.elements.moveType.value) fail(form.elements.moveType, "이사 유형을 선택해주세요.", typeChoices?.querySelector("button"));
     if (!form.elements.moveSize.value) fail(form.elements.moveSize, "짐 규모를 선택해주세요.", sizeFollow?.querySelector("button"));
-  } else if (current === 1) {
+  } else if (step === 1) {
     if (!form.elements.origin.value.trim()) fail(form.elements.origin, "출발지 주소를 검색해 선택해주세요.");
     if (!form.elements.destination.value.trim()) fail(form.elements.destination, "도착지 주소를 검색해 선택해주세요.");
     else if (!syncDistinctAddressValidity()) fail(form.elements.destination, SAME_ADDRESS_MESSAGE);
-  } else if (current === 2) {
-    if (!dateUnknown.checked && (!commitDateDisplay() || !dateInput.value || !dateInput.checkValidity())) fail(dateInput, validationMessageFor(dateDisplay), dateDisplay);
-  } else if (current === 3) {
+  } else if (step === 2) {
+    const dateOk = commit
+      ? commitDateDisplay() && dateInput.value && dateInput.checkValidity()
+      : dateInput.value && dateInput.checkValidity();
+    if (!dateUnknown.checked && !dateOk) fail(dateInput, validationMessageFor(dateDisplay), dateDisplay);
+  } else if (step === 3) {
     [form.elements.name, form.elements.phone, form.elements.consent].forEach((field) => {
       if (field && !field.checkValidity()) fail(field, fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.");
     });
     if (pendingPhotos()) fail(null, "사진 업로드가 끝날 때까지 잠시 기다려주세요.", photoList);
     if (failedPhotos()) fail(null, "업로드에 실패한 사진이 있습니다. 재시도하거나 삭제해주세요.", photoList);
   }
-  const firstInvalidField = fieldsForCurrentStep().find(isFieldInvalid);
+  const firstInvalidField = fieldsForStep(step).find(isFieldInvalid);
   if (!problems.length && firstInvalidField) fail(firstInvalidField, validationMessageFor(firstInvalidField));
   return problems;
+};
+
+const validateCurrentStep = () => problemsForStep(current, { commit: true });
+
+const firstInvalidStepBefore = (step) => {
+  for (let index = 0; index < step; index += 1) {
+    const problems = problemsForStep(index);
+    if (problems.length) return { step: index, problems };
+  }
+  return null;
+};
+
+const blockedByEarlierStep = () => {
+  const blocking = firstInvalidStepBefore(current);
+  if (!blocking) return false;
+  current = blocking.step;
+  reviewing = false;
+  render();
+  reportStepProblems(blocking.problems);
+  return true;
 };
 
 const reportStepProblems = (problems) => {
@@ -1340,6 +1366,7 @@ form.addEventListener("click", async (event) => {
     if (transitionLocked) return;
     const nextMove = applyChoice(choiceButton);
     if (nextMove === "advance") {
+      if (blockedByEarlierStep()) return;
       const problems = validateCurrentStep();
       if (problems.length) {
         reportStepProblems(problems);
@@ -1440,6 +1467,7 @@ form.addEventListener("click", async (event) => {
     return;
   }
 
+  if (blockedByEarlierStep()) return;
   const problems = validateCurrentStep();
   if (problems.length) {
     reportStepProblems(problems);
@@ -1572,7 +1600,13 @@ window.addEventListener("scroll", syncScrollChrome, { passive: true });
 
 window.MovingEstimate = {
   getState: () => Object.fromEntries(new FormData(form)),
-  goToStep: (step) => { current = Math.max(0, Math.min(4, step - 1)); render(); },
+  goToStep: (step) => {
+    const target = Math.max(0, Math.min(4, step - 1));
+    const blocking = firstInvalidStepBefore(target);
+    current = blocking ? blocking.step : target;
+    reviewing = false;
+    render();
+  },
   reset: () => { form.reset(); clearPhotos(); datePromptAnswered = false; current = 0; render(); },
 };
 
