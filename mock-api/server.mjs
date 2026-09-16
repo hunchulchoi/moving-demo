@@ -101,9 +101,8 @@ function resolveAddress(id, label) {
   if (typeof label === "string" && label.trim()) {
     const clean = label.trim().slice(0, 200);
     const known = addresses.find((address) => address.label === clean);
-    if (known && !known.serviceable) return known;
-    const serviceable = /^(?:서울(?:특별시)?|경기(?:도)?|인천(?:광역시)?)\s/.test(clean);
-    return { id: `label:${clean}`, label: clean, regionCode: null, serviceable };
+    if (known) return known;
+    return { id: `label:${clean}`, label: clean, regionCode: null };
   }
   return null;
 }
@@ -115,9 +114,6 @@ function resolveAddresses(body) {
   if (!origin) fields.originId = "알 수 없는 출발 주소입니다.";
   if (!destination) fields.destinationId = "알 수 없는 도착 주소입니다.";
   if (Object.keys(fields).length) return { fields };
-  if (!origin.serviceable || !destination.serviceable) {
-    return { unserviceable: true };
-  }
   return { origin, destination };
 }
 
@@ -155,10 +151,6 @@ export function createServer({ store = createStore() } = {}) {
         const resolved = resolveAddresses(body);
         if (resolved.fields) {
           sendError(res, 422, "validation_error", "입력값을 확인하세요.", resolved.fields);
-          return;
-        }
-        if (resolved.unserviceable) {
-          sendError(res, 422, "unserviceable", "서비스 불가 지역입니다.");
           return;
         }
         send(res, 200, { status: "ready_for_submission" });
@@ -217,10 +209,6 @@ export function createServer({ store = createStore() } = {}) {
         const resolved = resolveAddresses(body);
         if (resolved.fields) {
           sendError(res, 422, "validation_error", "입력값을 확인하세요.", resolved.fields);
-          return;
-        }
-        if (resolved.unserviceable) {
-          sendError(res, 422, "unserviceable", "서비스 불가 지역입니다.");
           return;
         }
 

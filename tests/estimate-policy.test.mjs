@@ -49,7 +49,6 @@ test("all estimate exception states describe cause, action, and retry", () => {
     "date-unset",
     "missing-address",
     "network-failure",
-    "unsupported-area",
   ]);
   Object.values(ESTIMATE_EXCEPTION_STATES).forEach((state) => {
     assert.ok(state.title);

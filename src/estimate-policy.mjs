@@ -92,13 +92,6 @@ export const ESTIMATE_EXCEPTION_STATES = Object.freeze({
     retryLabel: "현재 조건 확인",
     targetStep: 2,
   }),
-  "unsupported-area": Object.freeze({
-    title: "아직 지원하지 않는 지역이에요",
-    cause: "선택한 출발지 또는 도착지가 현재 데모 지원 범위 밖입니다.",
-    action: "주소 단계로 돌아가 다른 주소를 선택한 뒤 다시 확인해주세요.",
-    retryLabel: "주소 확인 후 다시 시도",
-    targetStep: 1,
-  }),
   "missing-address": Object.freeze({
     title: "주소 선택이 필요해요",
     cause: "출발지 또는 도착지 기본 주소가 비어 있습니다.",

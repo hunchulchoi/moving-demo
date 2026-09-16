@@ -740,8 +740,7 @@ const checkEstimateAvailability = async () => {
       setStatus("연락처를 남기면 담당자가 조건을 확인한 뒤 견적금액을 안내해드립니다.");
       return;
     }
-    if (body?.error?.code === "unserviceable") showEstimateException("unsupported-area");
-    else if (body?.error?.fields?.originId || body?.error?.fields?.destinationId) showEstimateException("missing-address");
+    if (body?.error?.fields?.originId || body?.error?.fields?.destinationId) showEstimateException("missing-address");
     else showEstimateException("network-failure");
   } catch {
     if (requestId !== estimateCheckRequest || current !== 3) return;
@@ -844,11 +843,8 @@ const submitEstimate = async () => {
       applyServerFieldErrors(body.error.fields);
       return;
     }
-    const unsupported = body?.error?.code === "unserviceable";
-    showEstimateException(unsupported ? "unsupported-area" : "network-failure", { retryMode: "submit" });
-    const message = unsupported
-      ? "아직 서비스하지 않는 지역입니다. 주소를 수정한 뒤 다시 시도해주세요."
-      : "접수에 실패했습니다. 입력 내용은 그대로 유지되니 다시 시도해주세요.";
+    showEstimateException("network-failure", { retryMode: "submit" });
+    const message = "접수에 실패했습니다. 입력 내용은 그대로 유지되니 다시 시도해주세요.";
     error.textContent = message;
     setStatus(message, "error");
   } catch {

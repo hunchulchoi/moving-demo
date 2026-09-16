@@ -201,7 +201,7 @@ test("estimate flow exposes recoverable error and completion states", async () =
   assert.match(app, /견적 요청이 접수되었습니다\. 담당자가 확인 후 연락처로 견적금액을 안내/);
 });
 
-test("estimate flow checks eligibility without showing a mock price and keeps four exception paths", async () => {
+test("estimate flow checks eligibility without showing a mock price and keeps three exception paths", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
@@ -213,7 +213,6 @@ test("estimate flow checks eligibility without showing a mock price and keeps fo
   assert.doesNotMatch(app, /price\.min|price\.max|formatWon|showEstimatePreview/);
   assert.match(app, /showEstimateException\("date-unset"/);
   assert.match(app, /showEstimateException\("missing-address"/);
-  assert.match(app, /showEstimateException\("unsupported-area"/);
   assert.match(app, /showEstimateException\("network-failure"/);
   assert.match(css, /\.estimate-state/);
   assert.match(css, /background: #fff;/);

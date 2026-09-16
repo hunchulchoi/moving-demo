@@ -39,6 +39,6 @@
     "id": "addr_busan_haeundae_1",
     "label": "부산 해운대구 해운대해변로 264",
     "regionCode": "26350",
-    "serviceable": false
+    "serviceable": true
   }
 ]

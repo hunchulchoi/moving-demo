@@ -204,7 +204,7 @@ test("POST /api/estimates is idempotent by idempotencyKey", async () => {
   });
 });
 
-test("POST /api/estimates rejects unserviceable address", async () => {
+test("POST /api/estimates accepts addresses outside the capital region", async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/api/estimates`, {
       method: "POST",
@@ -218,12 +218,12 @@ test("POST /api/estimates rejects unserviceable address", async () => {
         name: "박불가",
         phone: "01011112222",
         consentVersion: "2026-09-08",
-        idempotencyKey: "key-unserviceable-1",
+        idempotencyKey: "key-any-region-1",
       }),
     });
-    assert.equal(res.status, 422);
+    assert.equal(res.status, 201);
     const body = await json(res);
-    assert.equal(body.error.code, "unserviceable");
+    assert.equal(body.summary.originLabel, "부산 해운대구 해운대해변로 264");
   });
 });
 
@@ -410,7 +410,7 @@ test("POST /api/photos accepts documented formats and rejects unsupported media 
   });
 });
 
-test("POST /api/estimates/check recognizes an unsupported exact address label", async () => {
+test("POST /api/estimates/check accepts a known address label outside the capital region", async () => {
   await withServer(async (base) => {
     const response = await fetch(`${base}/api/estimates/check`, {
       method: "POST",
@@ -423,12 +423,12 @@ test("POST /api/estimates/check recognizes an unsupported exact address label", 
         moveDate: null,
       }),
     });
-    assert.equal(response.status, 422);
-    assert.equal((await json(response)).error.code, "unserviceable");
+    assert.equal(response.status, 200);
+    assert.equal((await json(response)).status, "ready_for_submission");
   });
 });
 
-test("POST /api/estimates/check rejects unknown addresses outside the supported region", async () => {
+test("POST /api/estimates/check accepts unknown address labels in any region", async () => {
   await withServer(async (base) => {
     const response = await fetch(`${base}/api/estimates/check`, {
       method: "POST",
@@ -441,8 +441,8 @@ test("POST /api/estimates/check rejects unknown addresses outside the supported 
         moveDate: null,
       }),
     });
-    assert.equal(response.status, 422);
-    assert.equal((await json(response)).error.code, "unserviceable");
+    assert.equal(response.status, 200);
+    assert.equal((await json(response)).status, "ready_for_submission");
   });
 });
 
