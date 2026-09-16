@@ -75,6 +75,10 @@ export function validateEstimateInput(body, { requireContact = false, now = new 
       else if (body.moveDate > max) fields.moveDate = "이사 예정일은 오늘부터 1년 후까지 선택할 수 있습니다.";
     }
   }
+  if (body?.note !== undefined && body?.note !== null
+    && (typeof body.note !== "string" || body.note.length > 500)) {
+    fields.note = "문의사항은 500자 이내로 입력해주세요.";
+  }
   if (requireContact) {
     if (!body?.name || typeof body.name !== "string") fields.name = "이름이 필요합니다.";
     if (!body?.phone || typeof body.phone !== "string") fields.phone = "전화번호가 필요합니다.";

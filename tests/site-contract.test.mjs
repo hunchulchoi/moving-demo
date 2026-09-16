@@ -246,15 +246,18 @@ test("photo upload exposes policy, thumbnail fallback, enlarged preview, delete,
   assert.match(app, /estimateDialog\?\.addEventListener\("close", \(\) => \{[\s\S]*?clearPhotos\(\);/);
 });
 
-test("postcode selection applies once and focuses detail while date allows direct entry", async () => {
+test("address and date fields stay read-only and open search or picker on click", async () => {
   const html = await readFile(new URL("../src/index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
 
   assert.match(app, /const completedTarget = targetName/);
   assert.match(app, /completedTarget}Detail/);
   assert.match(app, /clearFieldError\(target\)/);
-  assert.match(html, /id="move-date-display"[^>]*inputmode="numeric"/);
-  assert.doesNotMatch(html, /id="move-date-display"[^>]*readonly/);
+  assert.match(html, /id="move-date-display"[^>]*readonly/);
+  assert.match(html, /id="origin"[^>]*readonly/);
+  assert.match(html, /id="destination"[^>]*readonly/);
+  assert.match(app, /dateDisplay\.addEventListener\("click", \(\) => openDatePicker\(\)\)/);
+  assert.match(app, /openPostcode\(input\.name\)/);
   assert.match(app, /parseMoveDate\(dateDisplay\.value/);
 });
 

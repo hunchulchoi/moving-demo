@@ -252,6 +252,7 @@ export function createServer({ store = createStore() } = {}) {
             moveDate: body.moveDate ?? null,
           },
           _photoIds: [],
+          _note: typeof body.note === "string" ? body.note.trim().slice(0, 500) : "",
           _uploadSession: photoCheck.photoIds.length ? ownerToken : null,
           // contact kept in memory only; never returned
           _contact: {

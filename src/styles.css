@@ -607,6 +607,21 @@ dialog.estimate-modal form {
   box-shadow: 0 0 0 3px rgb(242 106 79 / 0.18);
   outline: none;
 }
+.estimate-shell input[readonly] { cursor: pointer; }
+.estimate-shell textarea {
+  min-height: 96px;
+  border: 1px solid #aaa2bd;
+  border-radius: 10px;
+  padding: 12px;
+  font: inherit;
+  resize: vertical;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.estimate-shell textarea:focus {
+  border-color: #f26a4f;
+  box-shadow: 0 0 0 3px rgb(242 106 79 / 0.18);
+  outline: none;
+}
 .estimate-shell input[aria-invalid="true"], .estimate-shell select[aria-invalid="true"] {
   border-color: #c62828;
 }
@@ -1697,7 +1712,7 @@ dialog.estimate-modal { background: #ede7f6; }
 .estimate-progress-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .estimate-modal-body { scroll-padding: 8px; }
 .chat-body, .chat-layout, .address-group, .address-input-row { min-width: 0; }
-.estimate-shell input, .estimate-shell select { min-width: 0; width: 100%; box-sizing: border-box; }
+.estimate-shell input, .estimate-shell select, .estimate-shell textarea { min-width: 0; width: 100%; box-sizing: border-box; }
 .estimate-shell .check input { flex: 0 0 20px; }
 .estimate-shell .check { min-height: 44px; }
 .bot-bubble { max-width: min(36rem, 78%); box-shadow: 0 8px 18px rgb(24 43 73 / 0.06); }
@@ -1774,6 +1789,21 @@ dialog.estimate-modal { background: #ede7f6; }
   border-radius: 12px;
   background: rgb(255 255 255 / 0.55);
 }
+.photo-upload, #contact-prompt, #contact-fields { scroll-margin-block: 12px; }
+.note-skip {
+  justify-self: start;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid rgb(24 43 73 / 0.18);
+  border-radius: 999px;
+  background: #fff;
+  color: #182b49;
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.note-skip:hover { border-color: #f26a4f; color: #f26a4f; }
 .photo-title { margin: 0; font-weight: 700; color: #182b49; }
 .photo-title span { color: #5f6370; font-size: .82rem; font-weight: 500; }
 .photo-hint { margin: 0; color: #596579; font-size: .85rem; line-height: 1.5; }

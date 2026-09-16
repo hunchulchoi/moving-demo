@@ -225,7 +225,7 @@
                 <div class="date-input-wrap" data-follow="moveDate" hidden>
                   <label for="move-date-display">이사 예정일</label>
                   <div class="date-picker-box" id="date-picker-box">
-                    <input type="text" id="move-date-display" class="date-display-input" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" maxlength="14" required aria-describedby="move-date-error" data-error-for="moveDate">
+                    <input type="text" id="move-date-display" class="date-display-input" placeholder="YYYY-MM-DD" readonly autocomplete="off" required aria-describedby="move-date-error" data-error-for="moveDate">
                     <button type="button" class="date-picker-btn" id="date-picker-btn" aria-label="달력에서 날짜 선택">
                       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     </button>
@@ -243,9 +243,12 @@
             <div class="chat-layout">
               <img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt="">
               <div class="chat-body">
-                <p class="bot-bubble">견적금액 안내를 위해 이름과 연락처를 남겨주세요.</p>
-                <div id="contact-fields" class="chat-body">
-                <div class="photo-upload">
+                <p class="bot-bubble" id="photo-prompt">이사할 물건 사진을 올려주시면 상담이 더 정확해져요. 올려볼까요?</p>
+                <div class="choice-row" id="photo-choice" role="group" aria-label="사진 첨부 여부">
+                  <button type="button" data-choice="photoMode" data-value="yes">사진 올릴게요</button>
+                  <button type="button" data-choice="photoMode" data-value="no">사진 없이 진행할게요</button>
+                </div>
+                <div class="photo-upload" id="photo-upload" hidden>
                   <p class="photo-title">옮기실 물건들의 사진을 올려주세요. <span>(선택 · JPG·PNG·WebP·HEIC · 장당 10MB · 총 30MB · 최대 10장)</span></p>
                   <p class="photo-hint">물건 하나하나를 찍지 않아도 괜찮아요. 조금 떨어져서 공간 전체와 짐이 보이도록 편하게 찍어주세요.</p>
                   <p class="photo-hint photo-example">예: 방 3개(각 방), 거실, 세탁실, 부엌, 팬트리 — 해당하는 공간만 찍으면 됩니다.</p>
@@ -254,11 +257,16 @@
                   <ul class="photo-list" id="photo-list" aria-live="polite"></ul>
                   <p class="field-feedback" id="photo-error" data-error-for="photos" aria-live="polite"></p>
                 </div>
-                <label>이름<input name="name" required autocomplete="name" aria-describedby="name-error"></label>
+                <div id="contact-fields" class="chat-body" hidden>
+                <div class="chat-row-bot"><img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt=""><p class="bot-bubble" id="note-prompt">궁금한 점이나 요청사항이 있으면 적어주세요. (선택)</p></div>
+                <label id="field-note">문의·요청사항 <span>(선택 · 500자 이내)</span><textarea name="note" rows="3" maxlength="500" placeholder="엘리베이터 유무, 사다리차 필요 여부, 특이사항 등"></textarea></label>
+                <button type="button" class="note-skip" id="note-skip">건너뛰고 이름 입력하기</button>
+                <div class="chat-row-bot" id="contact-prompt-row" hidden><img class="chat-mascot" src="mascot-ongim-420.webp" width="420" height="434" loading="lazy" decoding="async" alt=""><p class="bot-bubble" id="contact-prompt">견적금액 안내를 위해 이름과 연락처를 남겨주세요.</p></div>
+                <label id="field-name" hidden>이름<input name="name" required autocomplete="name" aria-describedby="name-error"></label>
                 <p class="field-feedback" id="name-error" data-error-for="name" aria-live="polite"></p>
-                <label>휴대폰 번호<input name="phone" type="tel" required maxlength="13" inputmode="tel" autocomplete="tel" pattern="01[0-9]-\d{3,4}-\d{4}" placeholder="010-1234-5678" title="휴대폰 번호를 숫자와 하이픈으로 입력해주세요." aria-describedby="phone-error"></label>
+                <label id="field-phone" hidden>휴대폰 번호<input name="phone" type="tel" required maxlength="13" inputmode="tel" autocomplete="tel" pattern="01[0-9]-\d{3,4}-\d{4}" placeholder="010-1234-5678" title="휴대폰 번호를 숫자와 하이픈으로 입력해주세요." aria-describedby="phone-error"></label>
                 <p class="field-feedback" id="phone-error" data-error-for="phone" aria-live="polite"></p>
-                <div class="consent-row">
+                <div class="consent-row" id="consent-row" hidden>
                   <label class="check"><input name="consent" type="checkbox" required> 상담을 위한 개인정보 수집에 동의합니다.</label>
                   <a class="consent-policy" href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>
                 </div>

@@ -33,6 +33,7 @@ let current = 0;
 let reviewing = false;
 let transitionLocked = false;
 let datePromptAnswered = false;
+let photoMode = "";
 let estimateExceptionKind = "";
 let estimateRetryMode = "check";
 const POSTCODE_SCRIPT_URL = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
@@ -134,6 +135,7 @@ datePickerButton?.addEventListener("click", (event) => {
   openDatePicker();
 });
 if (dateDisplay) {
+  dateDisplay.addEventListener("click", () => openDatePicker());
   dateDisplay.addEventListener("input", () => {
     commitDateDisplay({ format: false });
   });
@@ -150,18 +152,32 @@ if (dateDisplay) {
     }
   });
 }
+const maybeAdvanceDateStep = () => {
+  if (current !== 2 || transitionLocked || dateUnknown.checked) return;
+  if (!dateInput.value || !dateInput.checkValidity()) return;
+  if (blockedByEarlierStep()) return;
+  const problems = validateCurrentStep();
+  if (problems.length) {
+    reportStepProblems(problems);
+    return;
+  }
+  advanceStep();
+};
+
 if (dateInput) {
   dateInput.addEventListener("change", () => {
     dateDisplay?.setCustomValidity("");
     updateDateDisplay(true);
     clearFieldErrors();
     saveDraft();
+    maybeAdvanceDateStep();
   });
   dateInput.addEventListener("input", () => {
     dateDisplay?.setCustomValidity("");
     updateDateDisplay(true);
     clearFieldErrors();
     saveDraft();
+    maybeAdvanceDateStep();
   });
 }
 
@@ -183,6 +199,17 @@ if (phoneInput) {
 const photoInput = form.querySelector("#move-photos");
 const photoList = form.querySelector("#photo-list");
 const photoFeedback = form.querySelector('[data-error-for="photos"]');
+const photoPrompt = form.querySelector("#photo-prompt");
+const photoChoice = form.querySelector("#photo-choice");
+const photoUploadBlock = form.querySelector("#photo-upload");
+const contactPrompt = form.querySelector("#contact-prompt");
+const contactPromptRow = form.querySelector("#contact-prompt-row");
+const contactFields = form.querySelector("#contact-fields");
+const fieldName = form.querySelector("#field-name");
+const fieldPhone = form.querySelector("#field-phone");
+const consentRow = form.querySelector("#consent-row");
+const noteSkip = form.querySelector("#note-skip");
+let noteSkipped = false;
 const photoPreview = form.parentElement.querySelector("#photo-preview");
 const photoPreviewImage = form.parentElement.querySelector("#photo-preview-image");
 const photoPreviewStatus = form.parentElement.querySelector("#photo-preview-status");
@@ -205,6 +232,13 @@ const setPhotoError = (message) => {
 
 const renderPhotos = () => {
   if (!photoList) return;
+  const contactWasHidden = contactFields?.hidden;
+  syncPhotoMode();
+  if (contactWasHidden && contactFields && !contactFields.hidden) {
+    window.requestAnimationFrame(() => {
+      contactFields.scrollIntoView({ block: "end", behavior: "smooth" });
+    });
+  }
   photoList.replaceChildren(...photos.map((photo) => {
     const li = document.createElement("li");
     li.className = "photo-item";
@@ -446,6 +480,10 @@ const buildChatMessages = () => {
     items.push({ role: "bot", text: "이사는 언제로 보고 계세요?" });
     items.push({ role: "user", text: formatDateWithDay(dateInput.value) });
   }
+  if (current >= 4 && photoMode) {
+    items.push({ role: "bot", text: "이사할 물건 사진을 올려주시면 상담이 더 정확해져요. 올려볼까요?" });
+    items.push({ role: "user", text: photoMode === "yes" ? "사진 올릴게요" : "사진 없이 진행할게요" });
+  }
   if (current >= 4 && form.elements.name.value) {
     items.push({ role: "bot", text: "견적금액 안내를 위해 이름과 연락처를 남겨주세요." });
     items.push({ role: "user", text: `${form.elements.name.value} 님, 연락처를 남겼어요.` });
@@ -487,6 +525,8 @@ const syncChoiceButtons = () => {
     let pressed = false;
     if (key === "dateMode") {
       pressed = value === "unknown" ? dateUnknown.checked : (datePromptAnswered && !dateUnknown.checked);
+    } else if (key === "photoMode") {
+      pressed = value === photoMode;
     } else {
       const field = form.elements[key];
       pressed = Boolean(field) && field.value === value;
@@ -503,12 +543,78 @@ const syncChoiceButtons = () => {
     answer.textContent = field?.value || "";
     answer.hidden = true;
   });
+  syncPhotoMode();
   syncChatThread();
+};
+
+const syncPhotoMode = () => {
+  const contactReady = photoMode === "no" || (photoMode === "yes" && photos.length > 0);
+  if (photoPrompt) photoPrompt.hidden = reviewing;
+  if (photoChoice) photoChoice.hidden = reviewing;
+  if (photoUploadBlock) photoUploadBlock.hidden = reviewing || !(photoMode === "yes" || photos.length > 0);
+  if (contactFields) contactFields.hidden = reviewing || !contactReady;
+  syncContactStage();
+};
+
+const revealField = (el) => {
+  if (!el || !el.hidden) return;
+  el.hidden = false;
+  window.requestAnimationFrame(() => {
+    el.scrollIntoView({ block: "end", behavior: "smooth" });
+  });
+};
+
+const syncContactStage = ({ revealAll = false } = {}) => {
+  const note = form.elements.note;
+  const name = form.elements.name;
+  const phone = form.elements.phone;
+  const consent = form.elements.consent;
+  const showName = revealAll || noteSkipped || Boolean(note?.value.trim()) || Boolean(name?.value.trim());
+  const showPhone = revealAll || Boolean(name?.value.trim()) || Boolean(phone?.value.trim());
+  const showConsent = revealAll || String(phone?.value || "").replace(/\D/g, "").length >= 10 || Boolean(consent?.checked);
+  if (contactPromptRow) contactPromptRow.hidden = !showName;
+  if (showName) revealField(fieldName);
+  if (showPhone) revealField(fieldPhone);
+  if (showConsent) revealField(consentRow);
+  if (noteSkip) noteSkip.hidden = showName;
 };
 
 const applyChoice = (button) => {
   const key = button.dataset.choice;
   const value = button.dataset.value;
+  if (key === "photoMode") {
+    const applyMode = (mode) => {
+      photoMode = mode;
+      saveDraft();
+      syncChoiceButtons();
+      queueMicrotask(() => {
+        if (contactFields && !contactFields.hidden) form.elements.note?.focus({ preventScroll: true });
+        const reveal = contactFields && !contactFields.hidden
+          ? contactFields
+          : (photoUploadBlock && !photoUploadBlock.hidden ? photoUploadBlock : null);
+        if (reveal) {
+          window.requestAnimationFrame(() => {
+            reveal.scrollIntoView({ block: "end", behavior: "smooth" });
+          });
+        }
+      });
+    };
+    if (value === "no" && photos.length) {
+      openAlertDialog({
+        title: "올려둔 사진을 삭제할까요?",
+        description: `사진 없이 진행하면 등록된 사진 ${photos.length}장이 삭제됩니다.`,
+        confirmLabel: "삭제하고 진행",
+        cancelLabel: "취소",
+      }).then((confirmed) => {
+        if (!confirmed) return;
+        clearPhotos();
+        applyMode("no");
+      });
+      return "";
+    }
+    applyMode(value);
+    return "";
+  }
   if (key === "dateMode") {
     datePromptAnswered = true;
     dateUnknown.checked = value === "unknown";
@@ -693,6 +799,7 @@ const buildEstimatePayload = () => ({
   phone: String(form.elements.phone.value || "").replace(/\D/g, ""),
   consentVersion: CONSENT_VERSION,
   photoIds: uploadedPhotoIds(),
+  note: String(form.elements.note?.value || "").trim().slice(0, 500),
 });
 
 const hideEstimateException = () => {
@@ -726,7 +833,6 @@ const checkEstimateAvailability = async () => {
     showEstimateException("missing-address");
     return;
   }
-  setStatus("현재 조건으로 접수할 수 있는지 확인하고 있습니다…");
   try {
     const response = await fetch("/api/estimates/check", {
       method: "POST",
@@ -872,6 +978,7 @@ const saveDraft = (explicit = false) => {
     return [name, field.type === "checkbox" ? field.checked : field.value];
   }));
   draft.currentStep = current;
+  draft.photoMode = photoMode;
   try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch {}
   try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch {}
   if (explicit) {
@@ -909,6 +1016,7 @@ const restoreDraft = (draft) => {
   const blocking = firstInvalidStepBefore(current + 1);
   if (blocking) current = blocking.step;
   datePromptAnswered = dateUnknown.checked || Boolean(dateInput.value);
+  photoMode = typeof draft.photoMode === "string" ? draft.photoMode : "";
 };
 
 const promptToRestoreDraft = async () => {
@@ -945,6 +1053,7 @@ const buildConditionSummary = () => [
   `- 출발지: ${[form.elements.origin.value, form.elements.originDetail.value].filter(Boolean).join(" ") || "미입력"}`,
   `- 도착지: ${[form.elements.destination.value, form.elements.destinationDetail.value].filter(Boolean).join(" ") || "미입력"}`,
   `- 이사 예정일: ${dateUnknown.checked ? "미정" : (formatDateWithDay(dateInput.value) || "미입력")}`,
+  `- 문의사항: ${String(form.elements.note?.value || "").trim() || "없음"}`,
 ].join("\n");
 
 const showSummaryFallback = (summary) => {
@@ -985,6 +1094,7 @@ const renderReview = () => {
     ["도착지", joinAddress(form.elements.destination.value, form.elements.destinationDetail.value), 1],
     ["일정", dateUnknown.checked ? "날짜 미정" : formatDateWithDay(dateInput.value), 2],
     ["사진", photos.length ? `${photos.length}장 등록` : "없음", 3],
+    ["문의사항", String(form.elements.note?.value || "").trim() || "없음", 3],
     ["연락처", `${form.elements.name.value} · ${form.elements.phone.value}`, 3],
   ];
   review.replaceChildren(...rows.map(([label, value, step]) => {
@@ -1030,9 +1140,9 @@ const render = ({ focusStep = false } = {}) => {
   if (resetBtn) resetBtn.hidden = false;
   if (draftBtn) draftBtn.hidden = current === 4;
   if (nextBtn) nextBtn.textContent = current === 3 ? (reviewing ? "견적 요청하기" : "입력 내용 확인") : "다음";
-  document.querySelector("#contact-fields").hidden = reviewing;
+  syncPhotoMode();
   document.querySelector(".estimate-review").hidden = !reviewing;
-  steps[3].querySelector(".bot-bubble").textContent = reviewing
+  contactPrompt.textContent = reviewing
     ? "입력 내용을 확인하고 견적 요청을 접수해주세요."
     : "견적금액 안내를 위해 이름과 연락처를 남겨주세요.";
 
@@ -1114,6 +1224,9 @@ const problemsForStep = (step, { commit = false } = {}) => {
       : dateInput.value && dateInput.checkValidity();
     if (!dateUnknown.checked && !dateOk) fail(dateInput, validationMessageFor(dateDisplay), dateDisplay);
   } else if (step === 3) {
+    if (photoMode === "yes" && !photos.length) {
+      fail(null, "사진을 올리거나 '사진 없이 진행할게요'를 선택해주세요.", photoUploadBlock);
+    }
     [form.elements.name, form.elements.phone, form.elements.consent].forEach((field) => {
       if (field && !field.checkValidity()) fail(field, fieldErrorMessages[field.name] || "필수 항목을 확인해주세요.");
     });
@@ -1146,6 +1259,7 @@ const blockedByEarlierStep = () => {
 };
 
 const reportStepProblems = (problems) => {
+  if (current === 3) syncContactStage({ revealAll: true });
   if (current === 1 && problems.some(({ field }) => field?.name === "origin" || field?.name === "destination")) {
     showEstimateException("missing-address");
   }
@@ -1307,6 +1421,10 @@ const openPostcode = async (targetName) => {
   }).embed(postcodeContainer);
 };
 
+[form.elements.origin, form.elements.destination].forEach((input) => {
+  input?.addEventListener("click", () => openPostcode(input.name));
+});
+
 form.addEventListener("focusin", (event) => {
   if (!estimateDialog?.open || !isTextInputField(event.target)) return;
   const field = event.target;
@@ -1329,6 +1447,7 @@ form.addEventListener("input", (event) => {
   if (event.target.name === "origin" || event.target.name === "destination") syncDistinctAddressValidity();
   updateDateDisplay();
   saveDraft();
+  syncContactStage();
 });
 form.addEventListener("change", (event) => {
   if (event.target.name === "dateUnknown") syncDateFlexibility();
@@ -1337,6 +1456,12 @@ form.addEventListener("change", (event) => {
   saveDraft();
 });
 form.addEventListener("click", async (event) => {
+  if (event.target === noteSkip) {
+    noteSkipped = true;
+    syncContactStage();
+    form.elements.name?.focus({ preventScroll: true });
+    return;
+  }
   const edit = event.target.closest("[data-edit-step]");
   if (edit && !transitionLocked && current < 4) {
     reviewing = false;
@@ -1451,6 +1576,11 @@ form.addEventListener("click", async (event) => {
     currentReceiptNumber = "";
     lastEstimate = null;
     datePromptAnswered = false;
+    photoMode = "";
+    noteSkipped = false;
+    if (fieldName) fieldName.hidden = true;
+    if (fieldPhone) fieldPhone.hidden = true;
+    if (consentRow) consentRow.hidden = true;
     current = 0;
     reviewing = false;
     render({ focusStep: true });
@@ -1607,7 +1737,7 @@ window.MovingEstimate = {
     reviewing = false;
     render();
   },
-  reset: () => { form.reset(); clearPhotos(); datePromptAnswered = false; current = 0; render(); },
+  reset: () => { form.reset(); clearPhotos(); datePromptAnswered = false; photoMode = ""; noteSkipped = false; if (fieldName) fieldName.hidden = true; if (fieldPhone) fieldPhone.hidden = true; if (consentRow) consentRow.hidden = true; current = 0; render(); },
 };
 
 import("./work-cases.mjs").then(({ recentWorkCases }) => {
