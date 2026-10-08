@@ -33,7 +33,9 @@ python3 -m http.server 4173 --directory dist
 docker compose up -d --build
 ```
 
-컨테이너는 외부 `traefik_default` 네트워크를 사용하며, `https://ongim.devfor.link`의 TLS 라우터로 공개됩니다.
+컨테이너는 외부 `traefik_default` 네트워크를 사용하며, `https://ongim.devfor.link`의 TLS 라우터로 공개됩니다. 외부 접근은 Cloudflare Tunnel(`~/.cloudflared/config.yml`의 `ongim.devfor.link` ingress → Traefik)을 경유합니다.
+
+배포는 Portainer 스택 `moving-demo`(GitOps, `main`의 `compose.yaml`)이 담당합니다. `git tag vX.Y.Z && git push origin vX.Y.Z`를 하면 Forgejo webhook(`refs/tags/*` push)이 Portainer 스택 webhook을 호출해 최신 `main`을 자동으로 리빌드·재배포합니다. 태그가 가리키는 커밋이 아니라 항상 `main` HEAD가 배포되므로 태그는 배포 트리거로만 사용합니다.
 
 ## 릴리스 점검
 
